@@ -13,6 +13,8 @@ use SaaSPlatform\ThemeRuntime\Access\AssetAccessDecision;
 use SaaSPlatform\ThemeRuntime\Access\AssetAccessGate;
 use SaaSPlatform\ThemeRuntime\Access\AssetRef;
 use SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements;
+use SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema;
+use SaaSPlatform\ThemeRuntime\Inspector\InspectorFieldRegistry;
 use Tests\TestCase;
 
 class HeaderGlassNimbusRuntimeTest extends TestCase
@@ -34,6 +36,11 @@ class HeaderGlassNimbusRuntimeTest extends TestCase
 
     public function test_customer_site_block_renderer_renders_header_glass_nimbus_with_rtl_and_popover(): void
     {
+        $this->app->instance(
+            SiteAssetEntitlements::class,
+            SiteAssetEntitlements::make(null, [], ['header:header-glass-nimbus'])
+        );
+
         $renderer = new BlockRenderer();
         $renderer->setContext(['current_url' => '/blog']);
 
@@ -73,6 +80,47 @@ class HeaderGlassNimbusRuntimeTest extends TestCase
         $this->assertStringContainsString('--color-tgn01-cta1:#e20c35', $html);
         $this->assertStringContainsString('--color-tgn01-cta2:#c4008d', $html);
         $this->assertStringContainsString('--color-tgn01-ink:#211c48', $html);
+    }
+
+    public function test_customer_renderer_demotes_glass_without_the_exact_site_grant(): void
+    {
+        $this->app->instance(SiteAssetEntitlements::class, SiteAssetEntitlements::none());
+        $renderer = new BlockRenderer();
+
+        $html = $renderer->renderBlock([
+            'type' => 'nav_header',
+            'id' => 'cust_nimbus_denied',
+            'props' => [
+                '_preset_slug' => 'header-glass-nimbus',
+                'header_skin' => 'glass_nimbus',
+                'logo_text' => 'برند',
+                'cta_text' => 'شروع',
+                'ink_color' => '#211c48',
+                'backdrop_blur' => 20,
+            ],
+        ]);
+
+        $this->assertStringContainsString('tb-nav-header', $html);
+        $this->assertStringNotContainsString('tb-header-skin--glass-nimbus', $html);
+        $this->assertStringNotContainsString('tb-header-cta-primary', $html);
+        $this->assertStringNotContainsString('--tgn01-', $html);
+        $this->assertStringNotContainsString('--tb-hdr-blur', $html);
+    }
+
+    public function test_customer_inspector_strips_glass_fields_without_the_exact_grant(): void
+    {
+        $fields = ['cta_color_start', 'cta_color_end', 'ink_color', 'backdrop_blur', 'glass_bg_opacity', 'glass_floating_top', 'glass_shadow'];
+        $definition = ['schema' => SharedHeaderSchema::schema()];
+        $denied = InspectorFieldRegistry::normalizeDefinition($definition, SiteAssetEntitlements::none());
+        $granted = InspectorFieldRegistry::normalizeDefinition(
+            $definition,
+            SiteAssetEntitlements::make(null, [], ['header:header-glass-nimbus'])
+        );
+
+        foreach ($fields as $field) {
+            $this->assertArrayNotHasKey($field, $denied['schema']);
+            $this->assertArrayHasKey($field, $granted['schema']);
+        }
     }
 
     public function test_palette_hides_header_glass_nimbus_without_grant_and_shows_with_grant(): void
@@ -167,6 +215,11 @@ class HeaderGlassNimbusRuntimeTest extends TestCase
 
     public function test_nav_header_glass_nimbus_renders_pure_css_styles_and_all_unified_features(): void
     {
+        $this->app->instance(
+            SiteAssetEntitlements::class,
+            SiteAssetEntitlements::make(null, [], ['header:header-glass-nimbus'])
+        );
+
         $renderer = new BlockRenderer();
         $renderer->setContext(['current_url' => '/shop']);
 
@@ -174,6 +227,7 @@ class HeaderGlassNimbusRuntimeTest extends TestCase
             'type' => 'nav_header',
             'id' => 'cust_glass_test_1',
             'props' => [
+                '_preset_slug' => 'header-glass-nimbus',
                 'header_skin' => 'glass_nimbus',
                 'logo_text' => 'شیشه نوین',
                 'logo_badge_symbol' => '◆',

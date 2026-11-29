@@ -56,14 +56,12 @@ test.describe('ADR-082 Inspector controls in the customer Canvas', () => {
             await editor(page, `(s) => s.ctlSetProp('show_search', true)`);
             await expect(content.getByTestId('tb-field-search_mode')).toBeVisible();
 
-            // logo height: range
-            await content.getByTestId('tbc-range-value-logo_height').fill('50');
-            await content.getByTestId('tbc-range-value-logo_height').press('Tab');
-            expect(await editor(page, '(s) => s.selectedBlock.props.logo_height')).toBe(50);
-
-            // Style: header colours only, generic sections and their device bar hidden
+            // Style: logo height and header colours; generic sections and their device bar hidden
             await tab(page, 'استایل').click();
             const style = page.getByTestId('tb-panel-fields-style');
+            await style.getByTestId('tbc-range-value-logo_height').fill('50');
+            await style.getByTestId('tbc-range-value-logo_height').press('Tab');
+            expect(await editor(page, '(s) => s.selectedBlock.props.logo_height')).toBe(50);
             await expect(style.getByTestId('tb-field-group-bg_color')).toHaveText('رنگ‌های هدر');
             await expect(page.getByTestId('tb-style-breakpoints')).toBeHidden();
             await expect(page.locator('div[x-show="selectedTab === \'style\'"] button', { hasText: /^\s*تایپوگرافی\s*$/ })).toBeHidden();

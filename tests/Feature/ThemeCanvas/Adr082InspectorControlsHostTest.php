@@ -90,7 +90,9 @@ class Adr082InspectorControlsHostTest extends TestCase
         $html = (new \App\Services\ThemeBuilder\BlockRenderer())->setMode('public')->renderBlock(['type' => 'nav_header', 'id' => 'h1', 'props' => $props + ['logo_text' => 'برند']]);
         $this->assertStringStartsWith('<style data-tb-hdr="tb-h1">#tb-h1{--tb-hdr-min-h:84px;', ltrim($html));
         $this->assertStringContainsString('@media(max-width:767.98px){#tb-h1{--tb-hdr-min-h-m:62px;--tb-hdr-menu-size:14px}}', $html);
-        $this->assertMatchesRegularExpression('/<div[^>]*\sid="tb-h1"[^>]*class="tb-nav-header tb-nav-header--pointer-framed"[^>]*data-tb-hdr-set="shadow blur menu-size menu-weight menu-color-hover"/', $html);
+        $this->assertMatchesRegularExpression('/<div[^>]*\sid="tb-h1"[^>]*class="tb-nav-header tb-nav-header--pointer-framed"[^>]*data-tb-hdr-set="shadow menu-size menu-weight menu-color-hover"/', $html);
+        $this->assertStringNotContainsString(' blur ', ' ' . $html . ' ', 'an ordinary header must not inherit Glass Nimbus backdrop blur');
+        $this->assertStringNotContainsString('tb-header-skin--glass-nimbus', $html);
     }
 
     /** Step 4: the Advanced behaviour and drawer props validate, and the renderer carries them on this host. */

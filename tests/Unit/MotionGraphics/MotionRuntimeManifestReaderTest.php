@@ -190,4 +190,24 @@ class MotionRuntimeManifestReaderTest extends TestCase
 
         $this->assertNotSame($first['manifest_checksum'], $second['manifest_checksum']);
     }
+
+    public function test_grant_required_lock_reason_is_preserved_without_exposing_an_asset(): void
+    {
+        $payload = $this->validManifestPayload([
+            'assets' => [],
+            'locked_assets' => [
+                ['asset_id' => 'paid-motion', 'reason' => 'asset_grant_required'],
+                ['asset_id' => 'unknown-motion', 'reason' => 'internal_detail'],
+            ],
+        ]);
+        Http::fake(['*' => Http::response($payload)]);
+
+        $manifest = $this->reader()->readFresh();
+
+        $this->assertNotNull($manifest);
+        $this->assertSame([], $manifest['assets']);
+        $this->assertSame([
+            ['asset_id' => 'paid-motion', 'reason' => 'asset_grant_required'],
+        ], $manifest['locked_assets']);
+    }
 }

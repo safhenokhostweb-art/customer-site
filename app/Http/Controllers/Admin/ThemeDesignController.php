@@ -906,6 +906,7 @@ class ThemeDesignController extends Controller
             'assetAccess',
             'canvasMode',
             'canvasAssetEntitlements',
+            'siteEntitlements',
             'grantedButtonPacks',
             'grantedIconPacks',
             'grantedHeaders',
@@ -2350,35 +2351,69 @@ class ThemeDesignController extends Controller
             ], 403);
         }
 
-        // Commercial skin access check (ADR-087 / ADR-091)
-        $walkBlocks = function (array $blocks) use (&$walkBlocks, $entitlements): ?string {
-            foreach ($blocks as $block) {
-                if (!is_array($block)) continue;
-                $skin = $block['props']['header_skin'] ?? null;
-                if (is_string($skin) && ($skin === 'glass_nimbus' || $skin === 'header_glass_nimbus')) {
-                    if (!AssetAccessGate::isSkinAllowed($skin, $entitlements)) {
-                        return $skin;
-                    }
-                }
-                foreach (['children', 'blocks'] as $subKey) {
-                    if (isset($block[$subKey]) && is_array($block[$subKey])) {
-                        $denied = $walkBlocks($block[$subKey]);
-                        if ($denied !== null) return $denied;
-                    }
+        // Existing unauthorized Glass stays editable and renders demoted; only
+        // introducing, switching to, or duplicating it requires the exact grant.
+        if (!AssetAccessGate::isSkinAllowed('glass_nimbus', $entitlements)) {
+            $currentGlass = $this->glassBlockCounts($current);
+            foreach ($this->glassBlockCounts($incoming) as $identity => $count) {
+                if ($count > ($currentGlass[$identity] ?? 0)) {
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'استفاده از پوسته «هدر شیشه‌ای مدرن» مستلزم لایسنس یا اختصاص دارایی از پنل ساس است.',
+                        'locked_skin' => 'glass_nimbus',
+                    ], 403);
                 }
             }
-            return null;
-        };
-
-        if ($unauthorizedSkin = $walkBlocks($incoming)) {
-            return response()->json([
-                'success' => false,
-                'error' => 'استفاده از پوسته «هدر شیشه‌ای مدرن» مستلزم لایسنس یا اختصاص دارایی از پنل ساس است.',
-                'locked_skin' => $unauthorizedSkin,
-            ], 403);
         }
 
         return null;
+    }
+
+    /** @return array<string, int> Glass block identities and their occurrence counts. */
+    private function glassBlockCounts(array $tree): array
+    {
+        $counts = [];
+        $looksLikeBlocks = static function (array $value): bool {
+            foreach ($value as $item) {
+                if (is_array($item) && is_string($item['type'] ?? null)
+                    && (isset($item['props']) || isset($item['children']) || isset($item['id']))) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        $walk = function (array $nodes) use (&$walk, &$counts, $looksLikeBlocks): void {
+            foreach ($nodes as $block) {
+                if (!is_array($block)) {
+                    continue;
+                }
+                $props = is_array($block['props'] ?? null) ? $block['props'] : [];
+                $skin = $props['header_skin'] ?? null;
+                $isGlass = ($block['type'] ?? null) === 'header_glass_nimbus'
+                    || in_array($skin, ['glass_nimbus', 'header_glass_nimbus'], true)
+                    || ($props['_preset_slug'] ?? null) === 'header-glass-nimbus';
+                if ($isGlass) {
+                    $id = is_string($block['id'] ?? null) && $block['id'] !== ''
+                        ? 'id:'.$block['id']
+                        : 'anonymous:'.hash('sha256', serialize($block));
+                    $counts[$id] = ($counts[$id] ?? 0) + 1;
+                }
+                foreach (['children', 'blocks'] as $key) {
+                    if (is_array($block[$key] ?? null)) {
+                        $walk($block[$key]);
+                    }
+                }
+                foreach ($props as $value) {
+                    if (is_array($value) && array_is_list($value) && $looksLikeBlocks($value)) {
+                        $walk($value);
+                    }
+                }
+            }
+        };
+        $walk($tree);
+
+        return $counts;
     }
 
     private function normalizePagesKeyed(array $pages): array

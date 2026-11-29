@@ -152,6 +152,53 @@ class PlatformAssetAccessTest extends TestCase
         $this->assertStringNotContainsString('tb-palette-locked-', $html);
     }
 
+    public function test_revoked_glass_keeps_existing_content_editable_without_allowing_new_or_duplicate_skins(): void
+    {
+        $this->platformAnswers($this->payload(null, [], ['header:header-glass-nimbus']));
+        app(AssetEntitlementClient::class)->refresh();
+        $glass = [
+            'id' => 'cust_glass_existing',
+            'type' => 'nav_header',
+            'props' => ['_preset_slug' => 'header-glass-nimbus', 'header_skin' => 'glass_nimbus', 'logo_text' => 'شیشه'],
+            'children' => [],
+        ];
+        $standard = ['id' => 'cust_header_standard', 'type' => 'nav_header', 'props' => ['logo_text' => 'عادی'], 'children' => []];
+        $this->actingAs($this->admin)->putJson(route('admin.theme-design.canvas-save-blocks'), [
+            'page_key' => '__header__', 'blocks' => [$glass, $standard],
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $this->platformAnswers($this->payload(null));
+        Cache::forget(AssetEntitlementClient::CACHE_KEY);
+        $this->app->forgetScopedInstances();
+        app(AssetEntitlementClient::class)->refresh();
+
+        $editedGlass = $glass;
+        $editedGlass['props']['logo_text'] = 'شیشه ویرایش‌شده';
+        $this->actingAs($this->admin)->putJson(route('admin.theme-design.canvas-save-blocks'), [
+            'page_key' => '__header__', 'blocks' => [$editedGlass, $standard],
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $duplicate = $glass;
+        $duplicate['id'] = 'cust_glass_duplicate';
+        $this->actingAs($this->admin)->putJson(route('admin.theme-design.canvas-save-blocks'), [
+            'page_key' => '__header__', 'blocks' => [$editedGlass, $standard, $duplicate],
+        ])->assertStatus(403)->assertJsonPath('locked_skin', 'glass_nimbus');
+
+        $switched = $standard;
+        $switched['props'] = $glass['props'];
+        $this->actingAs($this->admin)->putJson(route('admin.theme-design.canvas-save-blocks'), [
+            'page_key' => '__header__', 'blocks' => [$editedGlass, $switched],
+        ])->assertStatus(403)->assertJsonPath('locked_skin', 'glass_nimbus');
+
+        $nested = [
+            'id' => 'cust_section_nested', 'type' => 'section', 'children' => [],
+            'props' => ['columns' => [$duplicate]],
+        ];
+        $this->actingAs($this->admin)->putJson(route('admin.theme-design.canvas-save-blocks'), [
+            'page_key' => 'home', 'blocks' => [$nested],
+        ])->assertStatus(403)->assertJsonPath('locked_skin', 'glass_nimbus');
+    }
+
     public function test_saving_refuses_a_newly_added_restricted_widget_but_keeps_one_already_on_the_page(): void
     {
         $this->platformAnswers($this->payload(null));

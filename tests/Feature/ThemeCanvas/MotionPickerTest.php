@@ -89,6 +89,7 @@ class MotionPickerTest extends TestCase
             'asset_type' => 'svg', 'optimized_reference' => '/motion/medical-hero-intro/v1/a.svg',
         ]], [
             ['asset_id' => 'ok-id', 'reason' => 'premium_license_required'],
+            ['asset_id' => 'grant-id', 'reason' => 'asset_grant_required'],
             ['asset_id' => 'ok-id-2', 'reason' => 'internal detail'],
             ['asset_id' => '../etc', 'reason' => 'premium_license_required'],
             'not-an-array',
@@ -99,7 +100,10 @@ class MotionPickerTest extends TestCase
 
         $response->assertOk();
         $this->assertCount(1, $response->json('assets'));
-        $this->assertSame([['asset_id' => 'ok-id', 'reason' => 'premium_license_required']], $response->json('locked'));
+        $this->assertSame([
+            ['asset_id' => 'ok-id', 'reason' => 'premium_license_required'],
+            ['asset_id' => 'grant-id', 'reason' => 'asset_grant_required'],
+        ], $response->json('locked'));
     }
 
     public function test_a_platform_without_locked_assets_yields_an_empty_list(): void

@@ -6,11 +6,13 @@ use App\Helpers\CurrencyHelper;
 use App\Models\Post;
 use App\Models\Product;
 use App\Models\Review;
+use App\Services\AssetProvisioning\AssetEntitlementClient;
 use App\Services\ThemeCanvas\CustomerMediaResolver;
 use App\Services\ThemeCanvas\InternalLinkResolver;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use SaaSPlatform\ThemeRuntime\Attributes\HostOwnedOverride;
+use SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements;
 use SaaSPlatform\ThemeRuntime\Security\HtmlSanitizer;
 
 /**
@@ -99,6 +101,20 @@ class BlockRenderer extends \SaaSPlatform\ThemeRuntime\BlockRenderer
         return $this;
     }
 
+    #[HostOwnedOverride(
+        reason: 'Resolves tenant asset entitlements through the customer host client when the shared renderer has no explicitly bound entitlement context.',
+        category: HostOwnedOverride::REASON_TENANT_DATA,
+    )]
+    protected function siteAssetEntitlements(): ?SiteAssetEntitlements
+    {
+        $entitlements = parent::siteAssetEntitlements();
+        if ($entitlements instanceof SiteAssetEntitlements) {
+            return $entitlements;
+        }
+
+        return app(AssetEntitlementClient::class)->current();
+    }
+
     /**
      * Phase 3E-H-C — CSS/JS assets declared (via HasAssets) by every
      * extension element rendered so far in this request, deduplicated.
@@ -129,6 +145,9 @@ class BlockRenderer extends \SaaSPlatform\ThemeRuntime\BlockRenderer
         if ($type === 'header_glass_nimbus') {
             $type = 'nav_header';
             $props['header_skin'] = 'glass_nimbus';
+            if (!isset($props['_preset_slug']) || $props['_preset_slug'] === '') {
+                $props['_preset_slug'] = 'header-glass-nimbus';
+            }
             $block['type'] = $type;
             $block['props'] = $props;
         } elseif ($type === 'header_modern_v1') {

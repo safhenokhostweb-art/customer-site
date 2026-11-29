@@ -14,8 +14,8 @@ $blockLabels  = collect($registry)->mapWithKeys(fn($d,$t)=>[$t=>$d['name']]);
 // canonical/shared authority (\App\Services\ThemeCanvas\BlockRegistry::
 // isContainerType()), not a client-side hardcoded array — see that
 // method's docblock for the layered shared+host design.
-$blockSchemas = collect($registry)->mapWithKeys(function ($d, $t) {
-    $definition = \SaaSPlatform\ThemeRuntime\Inspector\InspectorFieldRegistry::normalizeDefinition($d);
+$blockSchemas = collect($registry)->mapWithKeys(function ($d, $t) use ($siteEntitlements) {
+    $definition = \SaaSPlatform\ThemeRuntime\Inspector\InspectorFieldRegistry::normalizeDefinition($d, $siteEntitlements);
     return [$t => [
         'schema' => $definition['schema'],
         'defaultProps' => $definition['defaultProps'] ?? [],
@@ -999,19 +999,19 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                         <div class="px-3 py-3 space-y-2" x-show="CanvasControls.hiddenStyleSections(selectedEditorCapabilities).length < Object.keys(CanvasControls.GENERIC_STYLE_SECTIONS).length">
 
                         {{-- Typography --}}
-                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('typography')">
-                            <button @click="styleSection.typography = !styleSection.typography"
+                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('typography')" data-inspector-group="typography">
+                            <button @click="styleSection.typography = !styleSection.typography" :aria-expanded="styleSection.typography"
                                 class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
                                 <span>تایپوگرافی</span>
                                 <svg class="w-3.5 h-3.5 transition-transform" :class="styleSection.typography ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                             </button>
                             <div x-show="styleSection.typography" class="p-3 space-y-3">
                                 <div class="grid grid-cols-2 gap-2">
-                                    <div>
+                                    <div data-inspector-field="fontSize">
                                         <label class="text-xs text-slate-500 mb-1 block flex items-center gap-1">اندازه فونت (px)<span x-show="hasResponsiveOverride('fontSize', activeBreakpoint) && activeBreakpoint !== 'desktop'" class="w-1.5 h-1.5 bg-amber-400 rounded-full inline-block"></span></label>
                                         <input type="number" min="8" max="120" :value="getCascadedValue('fontSize', '')" @input.debounce.300ms="updateStyle('fontSize', $event.target.value===''?'':Number($event.target.value))" placeholder="پیش‌فرض" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="fontWeight">
                                         <label class="text-xs text-slate-500 mb-1 block flex items-center gap-1">وزن فونت<span x-show="hasResponsiveOverride('fontWeight', activeBreakpoint) && activeBreakpoint !== 'desktop'" class="w-1.5 h-1.5 bg-amber-400 rounded-full inline-block"></span></label>
                                         <select :value="getCascadedValue('fontWeight', '')" @change="updateStyle('fontWeight', $event.target.value)" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                             <option value="">پیش‌فرض</option>
@@ -1023,7 +1023,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                             <option value="800">ExtraBold</option>
                                         </select>
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="textAlign">
                                         <label class="text-xs text-slate-500 mb-1 block">تراز متن</label>
                                         <select :value="getCascadedValue('textAlign', '')" @change="updateStyle('textAlign', $event.target.value)" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                             <option value="">پیش‌فرض</option>
@@ -1032,7 +1032,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                             <option value="left">چپ</option>
                                         </select>
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="lineHeight">
                                         <label class="text-xs text-slate-500 mb-1 block">فاصله خطوط</label>
                                         <input type="number" min="1" max="4" step="0.1" :value="getCascadedValue('lineHeight', '')" @input.debounce.300ms="updateStyle('lineHeight', $event.target.value===''?'':Number($event.target.value))" placeholder="۱.۵" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
@@ -1041,14 +1041,14 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                         </div>
 
                         {{-- Colors & Gradient --}}
-                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('colors')">
-                            <button @click="styleSection.colors = !styleSection.colors"
+                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('colors')" data-inspector-group="colors">
+                            <button @click="styleSection.colors = !styleSection.colors" :aria-expanded="styleSection.colors"
                                 class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
                                 <span>رنگ‌ها و گرادیان</span>
                                 <svg class="w-3.5 h-3.5 transition-transform" :class="styleSection.colors ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                             </button>
                             <div x-show="styleSection.colors" class="p-3 space-y-3">
-                                <div>
+                                <div data-inspector-field="bgColor">
                                     <label class="text-xs text-slate-500 mb-1 block flex items-center gap-1">رنگ پس‌زمینه<span x-show="hasResponsiveOverride('bgColor', activeBreakpoint) && activeBreakpoint !== 'desktop'" class="w-1.5 h-1.5 bg-amber-400 rounded-full inline-block"></span></label>
                                     <div class="flex items-center gap-2">
                                         <input type="color" :value="getCascadedValue('bgColor', '#ffffff')" @change="updateStyle('bgColor', $event.target.value)" class="w-8 h-8 rounded border border-slate-200 cursor-pointer p-0.5">
@@ -1056,7 +1056,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                         <button x-show="getCascadedValue('bgColor')" @click="updateStyle('bgColor', '')" class="text-slate-400 hover:text-red-500 text-sm">×</button>
                                     </div>
                                 </div>
-                                <div>
+                                <div data-inspector-field="textColor">
                                     <label class="text-xs text-slate-500 mb-1 block flex items-center gap-1">رنگ متن<span x-show="hasResponsiveOverride('textColor', activeBreakpoint) && activeBreakpoint !== 'desktop'" class="w-1.5 h-1.5 bg-amber-400 rounded-full inline-block"></span></label>
                                     <div class="flex items-center gap-2">
                                         <input type="color" :value="getCascadedValue('textColor', '#000000')" @change="updateStyle('textColor', $event.target.value)" class="w-8 h-8 rounded border border-slate-200 cursor-pointer p-0.5">
@@ -1072,21 +1072,23 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                     <template x-if="selectedBlock.style?.bgGradientFrom">
                                         <div class="space-y-2">
                                             <div class="grid grid-cols-2 gap-2">
-                                                <div>
+                                                <div data-inspector-field="bgGradientFrom">
                                                     <label class="text-xs text-slate-400 mb-1 block">رنگ شروع</label>
                                                     <input type="color" :value="selectedBlock.style?.bgGradientFrom || '#4f46e5'" @change="updateStyle('bgGradientFrom', $event.target.value)" class="w-full h-8 rounded border border-slate-200 cursor-pointer p-0.5">
                                                 </div>
-                                                <div>
+                                                <div data-inspector-field="bgGradientTo">
                                                     <label class="text-xs text-slate-400 mb-1 block">رنگ پایان</label>
                                                     <input type="color" :value="selectedBlock.style?.bgGradientTo || '#7c3aed'" @change="updateStyle('bgGradientTo', $event.target.value)" class="w-full h-8 rounded border border-slate-200 cursor-pointer p-0.5">
                                                 </div>
                                             </div>
+                                            <div data-inspector-field="bgGradientDir">
                                             <select :value="selectedBlock.style?.bgGradientDir ?? '135deg'" @change="updateStyle('bgGradientDir', $event.target.value)" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                                 <option value="135deg">قطری (↘)</option>
                                                 <option value="to bottom">عمودی (↓)</option>
                                                 <option value="to right">افقی (→)</option>
                                                 <option value="45deg">قطری (↗)</option>
                                             </select>
+                                            </div>
                                         </div>
                                     </template>
                                 </div>
@@ -1094,35 +1096,35 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                         </div>
 
                         {{-- Spacing --}}
-                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('spacing')">
-                            <button @click="styleSection.spacing = !styleSection.spacing"
+                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('spacing')" data-inspector-group="spacing">
+                            <button @click="styleSection.spacing = !styleSection.spacing" :aria-expanded="styleSection.spacing"
                                 class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
                                 <span>فاصله‌گذاری</span>
                                 <svg class="w-3.5 h-3.5 transition-transform" :class="styleSection.spacing ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                             </button>
                             <div x-show="styleSection.spacing" class="p-3 space-y-2">
                                 <div class="grid grid-cols-2 gap-2">
-                                    <div>
+                                    <div data-inspector-field="paddingTop">
                                         <label class="text-xs text-slate-400 mb-1 block">پدینگ بالا</label>
                                         <input type="number" min="0" max="200" :value="getCascadedValue('paddingTop', '')" @input.debounce.300ms="updateStyle('paddingTop', $event.target.value===''?'':Number($event.target.value))" placeholder="px" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="paddingBottom">
                                         <label class="text-xs text-slate-400 mb-1 block">پدینگ پایین</label>
                                         <input type="number" min="0" max="200" :value="getCascadedValue('paddingBottom', '')" @input.debounce.300ms="updateStyle('paddingBottom', $event.target.value===''?'':Number($event.target.value))" placeholder="px" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="paddingRight">
                                         <label class="text-xs text-slate-400 mb-1 block">پدینگ راست</label>
                                         <input type="number" min="0" max="200" :value="getCascadedValue('paddingRight', '')" @input.debounce.300ms="updateStyle('paddingRight', $event.target.value===''?'':Number($event.target.value))" placeholder="px" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="paddingLeft">
                                         <label class="text-xs text-slate-400 mb-1 block">پدینگ چپ</label>
                                         <input type="number" min="0" max="200" :value="getCascadedValue('paddingLeft', '')" @input.debounce.300ms="updateStyle('paddingLeft', $event.target.value===''?'':Number($event.target.value))" placeholder="px" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="marginTop">
                                         <label class="text-xs text-slate-400 mb-1 block">مارجین بالا</label>
                                         <input type="number" min="-100" max="200" :value="getCascadedValue('marginTop', '')" @input.debounce.300ms="updateStyle('marginTop', $event.target.value===''?'':Number($event.target.value))" placeholder="px" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="marginBottom">
                                         <label class="text-xs text-slate-400 mb-1 block">مارجین پایین</label>
                                         <input type="number" min="-100" max="200" :value="getCascadedValue('marginBottom', '')" @input.debounce.300ms="updateStyle('marginBottom', $event.target.value===''?'':Number($event.target.value))" placeholder="px" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
@@ -1131,19 +1133,19 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                         </div>
 
                         {{-- Border --}}
-                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('border')">
-                            <button @click="styleSection.border = !styleSection.border"
+                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('border')" data-inspector-group="border">
+                            <button @click="styleSection.border = !styleSection.border" :aria-expanded="styleSection.border"
                                 class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
                                 <span>حاشیه</span>
                                 <svg class="w-3.5 h-3.5 transition-transform" :class="styleSection.border ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                             </button>
                             <div x-show="styleSection.border" class="p-3 space-y-2">
                                 <div class="grid grid-cols-2 gap-2">
-                                    <div>
+                                    <div data-inspector-field="borderWidth">
                                         <label class="text-xs text-slate-400 mb-1 block">ضخامت (px)</label>
                                         <input type="number" min="0" max="20" :value="getCascadedValue('borderWidth', '')" @input.debounce.300ms="updateStyle('borderWidth', $event.target.value===''?'':Number($event.target.value))" placeholder="۰" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="borderStyle">
                                         <label class="text-xs text-slate-400 mb-1 block">سبک</label>
                                         <select :value="getCascadedValue('borderStyle', 'solid')" @change="updateStyle('borderStyle', $event.target.value)" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                             <option value="solid">solid</option>
@@ -1151,11 +1153,11 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                             <option value="dotted">dotted</option>
                                         </select>
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="borderColor">
                                         <label class="text-xs text-slate-400 mb-1 block">رنگ حاشیه</label>
                                         <input type="color" :value="getCascadedValue('borderColor', '#e5e7eb')" @change="updateStyle('borderColor', $event.target.value)" class="w-full h-8 rounded border border-slate-200 cursor-pointer p-0.5">
                                     </div>
-                                    <div>
+                                    <div data-inspector-field="borderRadius">
                                         <label class="text-xs text-slate-400 mb-1 block">گوشه گرد (px)</label>
                                         <input type="number" min="0" max="100" :value="getCascadedValue('borderRadius', '')" @input.debounce.300ms="updateStyle('borderRadius', $event.target.value===''?'':Number($event.target.value))" placeholder="۰" class="w-full text-xs px-2 py-1.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300">
                                     </div>
@@ -1164,13 +1166,13 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                         </div>
 
                         {{-- Shadow --}}
-                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('shadow')">
-                            <button @click="styleSection.shadow = !styleSection.shadow"
+                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('shadow')" data-inspector-group="shadow">
+                            <button @click="styleSection.shadow = !styleSection.shadow" :aria-expanded="styleSection.shadow"
                                 class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
                                 <span>سایه</span>
                                 <svg class="w-3.5 h-3.5 transition-transform" :class="styleSection.shadow ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                             </button>
-                            <div x-show="styleSection.shadow" class="p-3">
+                            <div x-show="styleSection.shadow" class="p-3" data-inspector-field="shadow">
                                 <div class="grid grid-cols-3 gap-1.5">
                                     <template x-for="s in ['none','sm','md','lg','xl']" :key="s">
                                         <button @click="updateStyle('shadow', s)"
@@ -1182,13 +1184,13 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                         </div>
 
                         {{-- Opacity --}}
-                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('opacity')">
-                            <button @click="styleSection.opacity = !styleSection.opacity"
+                        <div class="border border-slate-100 rounded-lg overflow-hidden" x-show="genericStyleVisible('opacity')" data-inspector-group="opacity">
+                            <button @click="styleSection.opacity = !styleSection.opacity" :aria-expanded="styleSection.opacity"
                                 class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
                                 <span>شفافیت</span>
                                 <svg class="w-3.5 h-3.5 transition-transform" :class="styleSection.opacity ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                             </button>
-                            <div x-show="styleSection.opacity" class="p-3">
+                            <div x-show="styleSection.opacity" class="p-3" data-inspector-field="opacity">
                                 <div class="flex items-center gap-2">
                                     <input type="range" min="0.1" max="1" step="0.05" :value="getCascadedValue('opacity', 1)" @input.debounce.300ms="updateStyle('opacity', Number($event.target.value))" class="flex-1">
                                     <span class="text-xs text-slate-500 w-10 text-left" x-text="Math.round(getCascadedValue('opacity', 1) * 100) + '%'"></span>
@@ -1207,29 +1209,29 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
 
                     {{-- Advanced Tab --}}
                     <div x-show="selectedTab === 'advanced'" class="px-4 py-4 space-y-4">
-                        <div x-show="selectedEditorCapabilities.allowCustomCss">
+                        <div x-show="selectedEditorCapabilities.allowCustomCss" data-inspector-group="advanced" data-inspector-field="customClass">
                             <label class="block text-xs font-semibold text-slate-600 mb-1.5">کلاس CSS سفارشی</label>
                             <input type="text" :value="selectedBlock.style?.customClass ?? ''" @input.debounce.300ms="updateStyle('customClass', $event.target.value)"
                                 placeholder="my-class another-class" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300 font-mono">
                         </div>
-                        <div>
+                        <div data-inspector-group="visibility">
                             <label class="block text-xs font-semibold text-slate-600 mb-2">نمایش در دستگاه‌ها</label>
                             <div class="space-y-2">
-                                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer" data-inspector-field="hideDesktop">
                                     <input type="checkbox" :checked="!!selectedBlock.style?.hideDesktop" @change="updateStyle('hideDesktop', $event.target.checked || '')" class="rounded">
                                     مخفی در دسکتاپ
                                 </label>
-                                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer" data-inspector-field="hideTablet">
                                     <input type="checkbox" :checked="!!selectedBlock.style?.hideTablet" @change="updateStyle('hideTablet', $event.target.checked || '')" class="rounded">
                                     مخفی در تبلت
                                 </label>
-                                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                                <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer" data-inspector-field="hideMobile">
                                     <input type="checkbox" :checked="!!selectedBlock.style?.hideMobile" @change="updateStyle('hideMobile', $event.target.checked || '')" class="rounded">
                                     مخفی در موبایل
                                 </label>
                             </div>
                         </div>
-                        <div>
+                        <div data-inspector-group="animation" data-inspector-field="animation">
                             <label class="block text-xs font-semibold text-slate-600 mb-1.5">انیمیشن ورود</label>
                             <select :value="selectedBlock.style?.animation ?? ''" @change="updateStyle('animation', $event.target.value)" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300">
                                 <option value="">بدون انیمیشن</option>
@@ -1240,7 +1242,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 <option value="bounce-in">Bounce In</option>
                             </select>
                         </div>
-                        <div x-show="selectedBlock.style?.animation && selectedBlock.style.animation !== ''">
+                        <div x-show="selectedBlock.style?.animation && selectedBlock.style.animation !== ''" data-inspector-field="animationDuration">
                             <label class="block text-xs font-semibold text-slate-600 mb-1.5">مدت زمان (ثانیه)</label>
                             <input type="number" min="0.2" max="3" step="0.1" :value="selectedBlock.style?.animationDuration ?? 0.6" @input.debounce.300ms="updateStyle('animationDuration', Number($event.target.value))"
                                 class="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300">
@@ -1256,11 +1258,11 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                         :class="selectedTab === 'content' ? '' : 'order-first border-b border-slate-100'"
                         class="px-4 py-4 space-y-4" :data-testid="'tb-panel-fields-' + selectedTab">
                         <template x-for="(schemaDef, propKey) in panelFields(selectedTab)" :key="propKey">
-                            <div :data-testid="'tb-field-' + propKey">
+                            <div :data-testid="'tb-field-' + propKey" :data-inspector-field="propKey" :data-inspector-group="schemaDef.group || ''">
                                 {{-- ADR-076: a field's schema `group` opens a sidebar section
                                      where it first appears (same contract as the platform Canvas). --}}
                                 <template x-if="fieldGroupStart(propKey)">
-                                    <p class="mt-2 mb-3 pb-1 border-b border-slate-100 text-xs font-bold tracking-wide text-indigo-700" x-text="schemaDef.group" :data-testid="'tb-field-group-' + propKey"></p>
+                                    <p class="mt-2 mb-3 pb-1 border-b border-slate-100 text-xs font-bold tracking-wide text-indigo-700" x-text="schemaDef.group" :data-testid="'tb-field-group-' + propKey" :data-inspector-group="schemaDef.group || ''"></p>
                                 </template>
                                 {{-- ADR-082: Normal / Hover / Active above a state_group --}}
                                 <template x-if="fieldStateStart(propKey)">
@@ -2747,9 +2749,15 @@ function canvasEditor() {
 
         // ADR-076 section headers (fieldGroupStart) come from the
         // CanvasControls mixin, computed over the active tab's visible fields.
-        focusInspectorTarget(targetKey, preserveCurrentTab = false) {
-            if (!targetKey) return;
+        focusInspectorTarget(targetKey, preserveCurrentTab = true, explicitTargets = {}) {
+            if (!targetKey && !explicitTargets) return;
             const currentTab = this.selectedTab || 'content';
+            let explicit = explicitTargets[currentTab] || null;
+            if (explicit === targetKey) explicit = null;
+            if (!explicit && currentTab === 'content') explicit = explicitTargets.targetContent;
+            if (!explicit && currentTab === 'style') explicit = explicitTargets.targetStyle;
+            if (!explicit && currentTab === 'advanced') explicit = explicitTargets.targetAdvanced;
+
             const targetMap = {
                 'logo': { content: 'logo_image', style: 'logo_height', advanced: 'sticky', altContent: 'logo_text' },
                 'topbar': { content: 'topbar_enable', style: 'topbar_bg', advanced: 'topbar_hide_mobile', altContent: 'topbar_text' },
@@ -2757,7 +2765,7 @@ function canvasEditor() {
                 'search': { content: 'show_search', style: 'action_icon_bg', advanced: 'search_scope', altContent: 'search_placeholder' },
                 'cart': { content: 'show_cart', style: 'action_icon_bg', advanced: 'sticky' },
                 'account': { content: 'show_account', style: 'action_icon_bg', advanced: 'sticky' },
-                'dark_toggle': { content: 'show_dark_toggle', style: 'dark_mode_icon', advanced: 'sticky' },
+                'dark_toggle': { content: 'show_dark_toggle', style: 'action_icon_bg', advanced: 'sticky' },
                 'cta': { content: 'cta_text', style: 'cta_style', advanced: 'sticky', altContent: 'cta_url', altStyle: 'cta_glow_enabled' },
                 'login': { content: 'cta2_text', style: 'cta2_style', advanced: 'sticky', altContent: 'show_login_btn' },
                 'phone': { content: 'phone', style: 'phone_glow_enabled', advanced: 'sticky' },
@@ -2766,49 +2774,76 @@ function canvasEditor() {
                 'burger': { content: 'drawer_style', style: 'burger_color', advanced: 'burger_breakpoint' },
             };
             const mapping = targetMap[targetKey];
-            let targetField = targetKey;
+            let targetField = explicit || targetKey;
             let altField = null;
 
             if (mapping) {
-                if (preserveCurrentTab) {
-                    if (currentTab === 'style') {
-                        targetField = mapping.style || mapping.content;
-                        altField = mapping.altStyle;
-                    } else if (currentTab === 'advanced') {
-                        targetField = mapping.advanced || mapping.content;
-                        altField = mapping.altAdvanced;
-                    } else {
-                        targetField = mapping.content;
-                        altField = mapping.altContent;
-                    }
+                if (currentTab === 'style') {
+                    targetField = explicit || mapping.style || mapping.content;
+                    altField = mapping.altStyle;
+                } else if (currentTab === 'advanced') {
+                    targetField = explicit || mapping.advanced || mapping.content;
+                    altField = mapping.altAdvanced;
                 } else {
-                    targetField = mapping.content;
+                    targetField = explicit || mapping.content;
                     altField = mapping.altContent;
-                    this.selectedTab = 'content';
                 }
             } else if (!preserveCurrentTab) {
                 this.selectedTab = 'content';
             }
 
-            setTimeout(() => {
-                const fieldEl = document.querySelector('[data-testid="tb-field-' + targetField + '"]')
-                    || document.querySelector('[data-testid="tb-prop-' + targetField + '"]')
-                    || (altField ? document.querySelector('[data-testid="tb-field-' + altField + '"]') : null)
-                    || (altField ? document.querySelector('[data-testid="tb-prop-' + altField + '"]') : null)
-                    || document.getElementById('ctrl-' + targetField)
-                    || (altField ? document.getElementById('ctrl-' + altField) : null);
-                if (fieldEl) {
-                    fieldEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    fieldEl.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-2', 'rounded-lg', 'transition-all');
-                    setTimeout(() => {
-                        fieldEl.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-2');
-                    }, 2500);
-                    const input = fieldEl.querySelector('input, select, textarea, button') || fieldEl;
-                    if (typeof input.focus === 'function') {
-                        try { input.focus(); } catch (e) {}
-                    }
+            // Open any closed accordion/group if applicable
+            if (this.styleSection) {
+                const styleSectionMap = {
+                    'fontSize': 'typography', 'fontWeight': 'typography', 'lineHeight': 'typography', 'textAlign': 'typography',
+                    'bgColor': 'colors', 'textColor': 'colors', 'bgGradientFrom': 'colors', 'bgGradientTo': 'colors', 'bgGradientDir': 'colors',
+                    'paddingTop': 'spacing', 'paddingBottom': 'spacing', 'paddingRight': 'spacing', 'paddingLeft': 'spacing',
+                    'marginTop': 'spacing', 'marginBottom': 'spacing',
+                    'borderWidth': 'border', 'borderStyle': 'border', 'borderColor': 'border', 'borderRadius': 'border',
+                    'shadow': 'shadow', 'opacity': 'opacity'
+                };
+                if (styleSectionMap[targetField]) {
+                    this.styleSection[styleSectionMap[targetField]] = true;
                 }
-            }, 150);
+            }
+
+            const locateAndFocus = () => {
+                const selectors = [
+                    `[data-inspector-field="${targetField}"]`,
+                    `[data-inspector-group="${targetField}"]`,
+                    `[data-testid="tb-field-${targetField}"]`,
+                    `[data-testid="tb-prop-${targetField}"]`,
+                    altField ? `[data-inspector-field="${altField}"]` : null,
+                    altField ? `[data-inspector-group="${altField}"]` : null,
+                    altField ? `[data-testid="tb-field-${altField}"]` : null,
+                    altField ? `[data-testid="tb-prop-${altField}"]` : null,
+                    `#ctrl-${targetField}`,
+                    altField ? `#ctrl-${altField}` : null
+                ].filter(Boolean);
+
+                let fieldEl = null;
+                for (const sel of selectors) {
+                    fieldEl = document.querySelector(sel);
+                    if (fieldEl) break;
+                }
+
+                if (!fieldEl) return;
+
+                const group = fieldEl.closest('[data-inspector-group]');
+                const toggle = group?.querySelector(':scope > button[aria-expanded="false"]');
+                if (toggle) toggle.click();
+                fieldEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                fieldEl.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-2', 'rounded-lg', 'transition-all');
+                setTimeout(() => {
+                    fieldEl.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-2');
+                }, 2500);
+                const input = fieldEl.querySelector('input, select, textarea, button') || fieldEl;
+                if (typeof input.focus === 'function') {
+                    try { input.focus(); } catch (e) {}
+                }
+            };
+
+            this.$nextTick(locateAndFocus);
         },
 
         // ADR-082: the mixin's prop writer, the same path as the x-model
@@ -3662,10 +3697,13 @@ function canvasEditor() {
             (block.children ?? []).forEach(c => this._regenIds(c));
         },
 
-        selectBlock(pathOrIndex) {
+        selectBlock(pathOrIndex, preserveTab = false) {
             const path = Array.isArray(pathOrIndex) ? pathOrIndex : (pathOrIndex >= 0 ? [pathOrIndex] : null);
+            const isSameBlock = path && this.selectedPath && path.join(',') === this.selectedPath.join(',');
             this.selectedPath = path;
-            this.selectedTab = 'content';
+            if (!preserveTab && !isSameBlock) {
+                this.selectedTab = 'content';
+            }
             if (path && path.length > 0) this.showLeftSidebar = true;
             if (this.selectedBlock) this.sendToIframe({ action: 'select', blockId: this.selectedBlock.id });
         },
@@ -4248,8 +4286,7 @@ function canvasEditor() {
                     }
                     if (path) {
                         this.showLeftSidebar = true;
-                        this.selectedPath = path;
-                        this.selectedTab = 'content';
+                        this.selectBlock(path);
                         this.selectedLogicalItem = d.logicalGroup !== null && Number.isInteger(d.logicalIndex)
                             ? { group: d.logicalGroup, index: d.logicalIndex }
                             : null;
@@ -4291,10 +4328,14 @@ function canvasEditor() {
                     }
                     if (path) {
                         this.showLeftSidebar = true;
-                        this.selectedPath = path;
                         this.selectedTab = activeTab;
-                        if (target) {
-                            this.focusInspectorTarget(target, true);
+                        this.selectBlock(path, true);
+                        if (target || d.targetContent || d.targetStyle || d.targetAdvanced) {
+                            this.focusInspectorTarget(target || d.targetContent, true, {
+                                content: d.targetContent,
+                                style: d.targetStyle,
+                                advanced: d.targetAdvanced
+                            });
                         }
                     }
                     break;

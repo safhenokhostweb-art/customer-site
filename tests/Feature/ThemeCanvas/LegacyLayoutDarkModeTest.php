@@ -240,6 +240,24 @@ class LegacyLayoutDarkModeTest extends TestCase
         );
     }
 
+    public function test_every_theme_bootstrap_and_mobile_toggle_is_strictly_binary(): void
+    {
+        $paths = [
+            resource_path('views/layouts/canvas-theme.blade.php'),
+            resource_path('views/themes/default/layout.blade.php'),
+            resource_path('views/themes/solar-industry/layout.blade.php'),
+        ];
+
+        foreach ($paths as $path) {
+            $source = file_get_contents($path);
+            $this->assertIsString($source);
+            $this->assertStringNotContainsString('prefers-color-scheme', $source, $path);
+            $this->assertStringNotContainsString("p === 'system'", $source, $path);
+            $this->assertStringNotContainsString('tb-mobile-theme-toggle', $source, $path);
+            $this->assertStringContainsString("this.set(pref === 'dark' ? 'light' : 'dark');", $source, $path);
+        }
+    }
+
     /**
      * A hardcoded hex color is only safe when the CSS property value it
      * appears in is anchored to a --tb-* token — either directly, as

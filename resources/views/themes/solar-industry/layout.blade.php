@@ -84,38 +84,39 @@
     <style>@include('theme-runtime::css.contract')</style>
     <script>(function(){
         var KEY = 'tb-theme';
-        function resolve(p) {
-            if (p === 'system') {
-                try { return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
-                catch (e) { return 'light'; }
-            }
-            return p === 'dark' ? 'dark' : 'light';
-        }
         function apply(p) {
-            document.documentElement.setAttribute('data-theme', resolve(p));
-            document.documentElement.setAttribute('data-theme-pref', p);
+            var resolved = p === 'dark' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', resolved);
+            document.documentElement.setAttribute('data-theme-pref', resolved);
+            document.documentElement.classList.toggle('dark', resolved === 'dark');
+            document.documentElement.classList.toggle('tb-dark-mode', resolved === 'dark');
+            if (document.body) {
+                document.body.classList.toggle('dark', resolved === 'dark');
+                document.body.classList.toggle('tb-dark-mode', resolved === 'dark');
+            }
+            try {
+                localStorage.setItem('theme', resolved);
+                localStorage.setItem(KEY, resolved);
+            } catch (e) {}
         }
-        var pref = 'system';
-        try { pref = localStorage.getItem(KEY) || 'system'; } catch (e) {}
+        var pref = 'light';
+        try {
+            var stored = localStorage.getItem(KEY) || localStorage.getItem('theme');
+            pref = stored === 'dark' ? 'dark' : 'light';
+        } catch (e) {}
         apply(pref);
         window.__tbTheme = {
             get: function () { return pref; },
             set: function (p) {
-                pref = (p === 'light' || p === 'dark' || p === 'system') ? p : 'system';
+                pref = p === 'dark' ? 'dark' : 'light';
                 apply(pref);
-                try { localStorage.setItem(KEY, pref); } catch (e) {}
-                document.dispatchEvent(new CustomEvent('tb-theme-change', { detail: { pref: pref, resolved: resolve(pref) } }));
+                document.dispatchEvent(new CustomEvent('tb-theme-change', { detail: { pref: pref, resolved: pref } }));
             },
             cycle: function () {
-                var order = ['light', 'dark', 'system'];
-                this.set(order[(order.indexOf(pref) + 1) % order.length]);
+                this.set(pref === 'dark' ? 'light' : 'dark');
             }
         };
-        try {
-            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
-                if (pref === 'system') { apply('system'); document.dispatchEvent(new CustomEvent('tb-theme-change', { detail: { pref: pref, resolved: resolve(pref) } })); }
-            });
-        } catch (e) {}
+        document.addEventListener('DOMContentLoaded', function () { apply(pref); });
     })();</script>
     <style>
         * { box-sizing: border-box; }
@@ -519,10 +520,6 @@
                         {!! $renderedHeaderHtml !!}
                     </div>
                 </div>
-                @php
-                    $tbHeaderWantsDarkToggle = collect($headerBlocks ?? [])
-                        ->contains(fn ($b) => is_array($b) && ($b['type'] ?? null) === 'nav_header' && !empty($b['props']['show_dark_toggle']));
-                @endphp
                 <div id="tb-mobile-menu" class="tb-mobile-menu tb-mobile-menu-panel" aria-hidden="true" role="dialog" aria-label="منوی موبایل">
                     <div class="tb-mobile-menu-inner">
                         @if(!empty($mobileNavItems))
@@ -548,34 +545,6 @@
                             @else
                                 <a href="{{ route('login') }}">ورود</a>
                             @endauth
-                        @endif
-                        @if($tbHeaderWantsDarkToggle)
-                            <button type="button" id="tb-mobile-theme-toggle" class="tb-theme-toggle" aria-label="تغییر حالت رنگی" style="margin-top:.5rem;">
-                                <span class="tb-theme-toggle-icon" aria-hidden="true">🌓</span>
-                            </button>
-                            <script>(function(){
-                                var btn = document.getElementById('tb-mobile-theme-toggle');
-                                if (!btn || btn.dataset.tbInit) return;
-                                btn.dataset.tbInit = '1';
-                                var ICONS = {light:'☀️', dark:'🌙', system:'💻'};
-                                var LABELS = {
-                                    light: 'حالت رنگی: روشن — برای تغییر به تاریک کلیک کنید',
-                                    dark: 'حالت رنگی: تاریک — برای تغییر به خودکار (سیستم) کلیک کنید',
-                                    system: 'حالت رنگی: هماهنگ با سیستم — برای تغییر به روشن کلیک کنید'
-                                };
-                                function render() {
-                                    var p = (window.__tbTheme && window.__tbTheme.get) ? window.__tbTheme.get() : 'system';
-                                    var icon = btn.querySelector('.tb-theme-toggle-icon');
-                                    if (icon) icon.textContent = ICONS[p] || ICONS.system;
-                                    btn.setAttribute('aria-label', LABELS[p] || LABELS.system);
-                                }
-                                btn.addEventListener('click', function () {
-                                    if (window.__tbTheme && window.__tbTheme.cycle) window.__tbTheme.cycle();
-                                    render();
-                                });
-                                document.addEventListener('tb-theme-change', render);
-                                render();
-                            })();</script>
                         @endif
                     </div>
                 </div>

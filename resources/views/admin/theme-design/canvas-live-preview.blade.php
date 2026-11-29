@@ -207,6 +207,11 @@ body.tb-drag-active .tb-drop-zone {
     }
 
     document.addEventListener('dblclick', function (e) {
+        var inspectorTarget = e.target.closest('[data-tb-target-content], [data-tb-inspector-target], [data-tb-target-style], [data-tb-target-advanced]');
+        if (inspectorTarget) {
+            disableInlineEditing();
+            return;
+        }
         var editableEl = e.target.closest('[data-tb-editable]');
         if (editableEl) {
             e.preventDefault();
@@ -293,8 +298,9 @@ body.tb-drag-active .tb-drop-zone {
             e.stopPropagation();
             return;
         }
+        var targetEl = e.target.closest('[data-tb-target-content], [data-tb-inspector-target], [data-tb-target-style], [data-tb-target-advanced]');
         var editableEl = e.target.closest('[data-tb-editable]');
-        if (editableEl) {
+        if (editableEl && !targetEl) {
             e.stopPropagation();
             enableInlineEditing(editableEl);
             return;
@@ -315,7 +321,6 @@ body.tb-drag-active .tb-drop-zone {
             }
             if (blockId) {
                 selectBlock(blockId);
-                var targetEl = e.target.closest('[data-tb-target-content], [data-tb-inspector-target]');
                 var targetContent = targetEl ? (targetEl.getAttribute('data-tb-target-content') || targetEl.getAttribute('data-tb-inspector-target')) : null;
                 var targetStyle = targetEl ? targetEl.getAttribute('data-tb-target-style') : null;
                 var targetAdvanced = targetEl ? targetEl.getAttribute('data-tb-target-advanced') : null;

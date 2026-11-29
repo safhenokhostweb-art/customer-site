@@ -117,9 +117,22 @@ test.describe.serial('Universal Theme accessibility (Phase 6)', () => {
 
             const toggle = page.locator('.tb-theme-toggle:visible').first();
             await expect(toggle).toBeVisible();
-            // A fresh context starts at `system`; the contract cycles
-            // system -> light -> dark.
+            // The contract is strictly binary: a fresh context is light and
+            // the first click changes to dark; system/monitor is not a state.
+            await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+            await expect(toggle.locator('.tb-icon-svg-moon')).toHaveCount(1);
+            await expect(toggle.locator('.tb-icon-svg-monitor, .tb-icon-svg-sun')).toHaveCount(0);
             await toggle.click();
+            await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+            await expect(toggle.locator('.tb-icon-svg-sun')).toHaveCount(1);
+            await expect(toggle.locator('.tb-icon-svg-monitor, .tb-icon-svg-moon')).toHaveCount(0);
+            expect(await page.evaluate(() => localStorage.getItem('tb-theme'))).toBe('dark');
+
+            await toggle.click();
+            await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+            await expect(toggle.locator('.tb-icon-svg-moon')).toHaveCount(1);
+            expect(await page.evaluate(() => localStorage.getItem('tb-theme'))).toBe('light');
+
             await toggle.click();
             await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
             expect(await page.evaluate(() => localStorage.getItem('tb-theme'))).toBe('dark');

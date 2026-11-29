@@ -34,7 +34,7 @@ final class MotionRuntimeManifestReader
     private const SUPPORTED_SCHEMA_VERSIONS = ['1.0'];
     private const ASSET_ID_PATTERN = '/^[a-z0-9-]+$/';
     private const CHECKSUM_PATTERN = '/^[a-f0-9]{64}$/';
-    private const LOCK_REASONS = ['premium_license_required'];
+    private const LOCK_REASONS = ['premium_license_required', 'asset_grant_required'];
     private const KNOWN_ASSET_TYPES =['lottie', 'svg', 'html', 'canvas', 'web-component', 'motion-json'];
 
     public function __construct(
