@@ -32,7 +32,10 @@ class HeaderSearchColumnsPinTest extends TestCase
 
         $this->assertStringContainsString('<button type="button" class="tb-nav-header-search-toggle tb-nav-header-icon-link" aria-label="باز کردن جستجو" aria-haspopup="dialog" data-tb-search-open="tb-hs-search-form">', $site);
         $this->assertStringNotContainsString('aria-controls="tb-hs-search-form"', $site);
-        $this->assertStringContainsString('if(searchToggle.hasAttribute("data-tb-search-open")&&window.TbSiteForms)return;', $site, 'the header script leaves the popover closed');
+        // The shared site-header.js ships readable source (spaces and single
+        // quotes); the previous minified form was replaced when the header
+        // script moved into theme-runtime, so assert the canonical text.
+        $this->assertStringContainsString("if (searchToggle.hasAttribute('data-tb-search-open') && window.TbSiteForms) return;", $site, 'the header script leaves the popover closed');
         $this->assertStringContainsString('class="tb-nav-header-search tb-nav-header-search-popover" role="search" hidden method="get" action="/search"', $site);
         $this->assertStringContainsString('data-tb-block-asset="site_forms"', $site, 'site-forms.js, which owns the dialog, ships with the header');
     }
