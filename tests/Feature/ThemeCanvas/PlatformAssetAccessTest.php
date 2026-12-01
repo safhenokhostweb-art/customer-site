@@ -219,6 +219,32 @@ class PlatformAssetAccessTest extends TestCase
         ])->assertStatus(403)->assertJsonPath('locked_skin', 'glass_nimbus');
     }
 
+    public function test_a_granted_header_preset_unlocks_its_glass_skin_transitively(): void
+    {
+        $block = [
+            'id' => 'cust_custom_glass',
+            'type' => 'nav_header',
+            'props' => ['_preset_slug' => 'custom-glass', 'header_skin' => 'glass_nimbus', 'logo_text' => 'شیشه'],
+            'children' => [],
+        ];
+
+        $this->platformAnswers($this->payload(null));
+        Cache::forget(AssetEntitlementClient::CACHE_KEY);
+        $this->app->forgetScopedInstances();
+        app(AssetEntitlementClient::class)->refresh();
+        $this->actingAs($this->admin)->putJson(route('admin.theme-design.canvas-save-blocks'), [
+            'page_key' => '__header__', 'blocks' => [$block],
+        ])->assertStatus(403)->assertJsonPath('locked_skin', 'glass_nimbus');
+
+        $this->platformAnswers($this->payload(null, [], ['header:custom-glass']));
+        Cache::forget(AssetEntitlementClient::CACHE_KEY);
+        $this->app->forgetScopedInstances();
+        app(AssetEntitlementClient::class)->refresh();
+        $this->actingAs($this->admin)->putJson(route('admin.theme-design.canvas-save-blocks'), [
+            'page_key' => '__header__', 'blocks' => [$block],
+        ])->assertOk()->assertJsonPath('success', true);
+    }
+
     public function test_saving_refuses_a_newly_added_restricted_widget_but_keeps_one_already_on_the_page(): void
     {
         $this->platformAnswers($this->payload(null));

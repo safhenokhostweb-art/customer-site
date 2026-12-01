@@ -2403,9 +2403,21 @@ class ThemeDesignController extends Controller
         ];
         foreach ($restrictedSkins as $rule) {
             if (!AssetAccessGate::isSkinAllowed($rule['skin'], $entitlements)) {
-                $currentCounts = $this->skinBlockCounts($current, $rule['matcher']);
-                foreach ($this->skinBlockCounts($incoming, $rule['matcher']) as $identity => $count) {
-                    if ($count > ($currentCounts[$identity] ?? 0)) {
+                $currentRestricted = $this->skinBlockCounts($current, $rule['matcher']);
+                $currentGranted = $this->skinBlockCounts($current, static function (array $block, array $props, mixed $skin) use ($rule, $entitlements): bool {
+                    return $rule['matcher']($block, $props, $skin)
+                        && AssetAccessGate::isSkinAllowed($rule['skin'], $entitlements, $props);
+                });
+                // A preset grant is transitive: its block may keep the skin even
+                // without the skin-wide grant, while an unauthorized block of the
+                // same skin still cannot be introduced or duplicated.
+                $incomingLocked = $this->skinBlockCounts($incoming, static function (array $block, array $props, mixed $skin) use ($rule, $entitlements): bool {
+                    return $rule['matcher']($block, $props, $skin)
+                        && !AssetAccessGate::isSkinAllowed($rule['skin'], $entitlements, $props);
+                });
+                foreach ($incomingLocked as $identity => $count) {
+                    $allowance = max(0, ($currentRestricted[$identity] ?? 0) - ($currentGranted[$identity] ?? 0));
+                    if ($count > $allowance) {
                         return response()->json([
                             'success' => false,
                             'error' => $rule['error'],
