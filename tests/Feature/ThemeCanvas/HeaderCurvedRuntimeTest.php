@@ -15,6 +15,7 @@ use SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements;
 use SaaSPlatform\ThemeRuntime\Header\HeaderSkinPolicy;
 use SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema;
 use SaaSPlatform\ThemeRuntime\Inspector\InspectorFieldRegistry;
+use SaaSPlatform\ThemeRuntime\Providers\ThemeRuntimeServiceProvider;
 use Tests\TestCase;
 
 class HeaderCurvedRuntimeTest extends TestCase
@@ -179,5 +180,134 @@ class HeaderCurvedRuntimeTest extends TestCase
                 ],
             ],
         ])->assertOk()->assertJsonPath('success', true);
+    }
+
+    // ── ADR-091 follow-up: the curved skin is fed by the shared data model ──
+
+    private function renderCurvedForCustomer(array $overrides = [], array $context = []): string
+    {
+        $props = array_merge(SharedHeaderSchema::defaultProps('curved'), $overrides);
+        $this->app->instance(
+            SiteAssetEntitlements::class,
+            SiteAssetEntitlements::make(null, [], [HeaderSkinPolicy::CURVED_GRANT])
+        );
+        $renderer = new BlockRenderer();
+        $renderer->setContext(array_replace(['current_url' => '/shop'], $context));
+
+        return $renderer->renderBlock(['type' => 'nav_header', 'id' => 'cust_curved_part', 'props' => $props]);
+    }
+
+    private function markupOnly(string $html): string
+    {
+        return (string) preg_replace('#<(style|script)\b[^>]*>.*?</\1>#is', '', $html);
+    }
+
+    public function test_customer_curved_trigger_is_a_clean_svg_hidden_on_desktop(): void
+    {
+        $markup = $this->markupOnly($this->renderCurvedForCustomer(['burger_breakpoint' => 'tablet']));
+        $visibleText = trim((string) preg_replace('/\s+/u', ' ', strip_tags($markup)));
+
+        $this->assertStringNotContainsString('tablet', $visibleText);
+        $this->assertStringNotContainsString('>tablet<', $markup);
+        $this->assertStringContainsString('data-tb-burger="tablet"', $markup);
+        $this->assertMatchesRegularExpression('/class="tb-nav-header-toggle[^"]*"[^>]*>\s*<svg/', $markup);
+
+        $css = (string) file_get_contents(ThemeRuntimeServiceProvider::cssHeaderPath());
+        $this->assertMatchesRegularExpression(
+            '/@media \(min-width: 1025px\)\s*\{[^}]*\.tb-header-skin--curved \.tb-nav-header-toggle[^}]*display: none !important;/s',
+            $css
+        );
+    }
+
+    public function test_customer_curved_parts_carry_inspector_sections_without_switching_tabs(): void
+    {
+        $markup = $this->markupOnly($this->renderCurvedForCustomer(['show_social_main' => true], ['editor_mode' => true]));
+
+        foreach ([
+            'topbar', 'menu', 'curved_main', 'curved_center', 'curved_wing_start', 'curved_wing_end',
+            'curved_menu_start', 'curved_menu_end', 'curved_badge', 'search', 'login', 'cart', 'social', 'mobile',
+        ] as $section) {
+            $this->assertStringContainsString('data-inspector-section="' . $section . '"', $markup, $section);
+            $this->assertStringContainsString('data-tb-focus-section="' . $section . '"', $markup, $section);
+        }
+
+        $this->assertStringContainsString('data-tb-target-style="curved_circle_bg_image"', $markup);
+        $this->assertStringContainsString('data-tb-target-content="curved_badge_text"', $markup);
+        $this->assertStringContainsString('data-tb-target-advanced="curved_hide_circle_on_scroll"', $markup);
+
+        $public = $this->markupOnly($this->renderCurvedForCustomer());
+        $this->assertStringContainsString('data-inspector-section="curved_center"', $public);
+        $this->assertStringNotContainsString('data-tb-target-content=', $public);
+    }
+
+    public function test_customer_curved_search_topbar_and_social_follow_the_shared_schema(): void
+    {
+        $input = $this->markupOnly($this->renderCurvedForCustomer([
+            'search_mode' => 'input',
+            'search_placeholder' => 'جستجوی محصولات',
+        ]));
+        $this->assertStringContainsString('tb-hdr-curved-search-inline', $input);
+        $this->assertStringContainsString('placeholder="جستجوی محصولات"', $input);
+
+        $icon = $this->markupOnly($this->renderCurvedForCustomer([
+            'search_mode' => 'icon',
+            'search_placeholder' => 'جستجوی محصولات',
+        ]));
+        $this->assertStringContainsString('tb-nav-header-search-wrap--icon', $icon);
+        $this->assertStringContainsString('tb-nav-header-search-popover', $icon);
+        $this->assertStringNotContainsString('tb-hdr-curved-search-inline', $icon);
+
+        $topbar = $this->markupOnly($this->renderCurvedForCustomer([
+            'topbar_text' => 'ارسال رایگان برای خرید بالای ۵۰۰ هزار تومان',
+            'topbar_end_text' => 'پشتیبانی ۲۴ ساعته',
+            'topbar_phone' => '021-12345678',
+            'topbar_email' => 'info@shop.test',
+            'topbar_bg' => '#123456',
+            'topbar_color' => '#FEDCBA',
+            'topbar_height' => 96,
+            'topbar_links' => [['label' => 'پیگیری سفارش', 'url' => '/track-order']],
+        ]));
+        foreach (['ارسال رایگان برای خرید بالای ۵۰۰ هزار تومان', 'پشتیبانی ۲۴ ساعته', '021-12345678', 'info@shop.test', 'پیگیری سفارش'] as $text) {
+            $this->assertStringContainsString($text, $topbar);
+        }
+        $this->assertStringContainsString('background:#123456', $topbar);
+        $this->assertStringContainsString('color:#FEDCBA', $topbar);
+        $this->assertStringContainsString('--tb-curved-topbar-h:96px', $topbar);
+
+        foreach (['both' => [true, true], 'topbar' => [true, false], 'main' => [false, true], 'none' => [false, false]] as $name => [$top, $main]) {
+            $social = $this->markupOnly($this->renderCurvedForCustomer([
+                'show_social_topbar' => $top,
+                'show_social_main' => $main,
+            ]));
+            preg_match_all('/class="[^"]*\btb-curved-topbar-social\b/', $social, $topbarSocial);
+            $this->assertSame($top ? 1 : 0, count($topbarSocial[0]), $name);
+            $this->assertSame($main ? 1 : 0, substr_count($social, 'tb-nav-header-social-wrap'), $name);
+        }
+    }
+
+    public function test_customer_curved_circle_image_overlay_and_logo_toggle(): void
+    {
+        $html = $this->renderCurvedForCustomer([
+            'curved_circle_bg_image' => '/media/headers/circle-pattern.jpg',
+            'curved_circle_overlay_color' => '#000000',
+            'curved_circle_overlay_opacity' => 40,
+            'curved_circle_show_logo' => false,
+        ]);
+        $this->assertStringContainsString('data-tb-curved-circle="image"', $html);
+        $this->assertStringContainsString('data-tb-curved-logo="off"', $html);
+        $this->assertStringContainsString('--tb-curved-circle-image:url("/media/headers/circle-pattern.jpg")', $html);
+        $this->assertStringContainsString('--tb-curved-circle-overlay:rgba(0, 0, 0, 0.4)', $html);
+
+        $plain = $this->renderCurvedForCustomer();
+        $this->assertStringContainsString('data-tb-curved-circle="plain"', $plain);
+        $this->assertStringNotContainsString('data-tb-curved-logo="off"', $plain);
+
+        $css = (string) file_get_contents(ThemeRuntimeServiceProvider::cssHeaderPath());
+        $this->assertStringContainsString('background-size: cover, cover;', $css);
+        $this->assertStringContainsString('background-position: center, center;', $css);
+        $this->assertStringContainsString('background-repeat: no-repeat, no-repeat;', $css);
+        $this->assertStringContainsString('border-radius: 50%;', $css);
+        $this->assertStringContainsString('overflow: hidden;', $css);
+        $this->assertStringContainsString('[data-tb-curved-logo="off"]', $css);
     }
 }
