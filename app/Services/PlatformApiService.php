@@ -51,6 +51,12 @@ class PlatformApiService
         return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
     }
 
+    public function revokeMotionGrant(string $assetId): array
+    {
+        $resp = $this->tenantDelete('/api/motion-runtime/grants/' . rawurlencode($assetId));
+        return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
+    }
+
     public function marketplaceThemes(): array
     {
         $resp = $this->tenantGet('/api/theme-marketplace');
@@ -255,6 +261,15 @@ class PlatformApiService
             ->acceptJson()
             ->withHeaders(['X-Tenant-Domain' => $domain])
             ->post($this->baseUrl . $path, $data);
+    }
+
+    private function tenantDelete(string $path): Response
+    {
+        [$licenseKey, $domain] = $this->resolveTenantCredentials();
+        return Http::withToken($licenseKey)
+            ->acceptJson()
+            ->withHeaders(['X-Tenant-Domain' => $domain])
+            ->delete($this->baseUrl . $path);
     }
 
     private function resolveTenantCredentials(): array

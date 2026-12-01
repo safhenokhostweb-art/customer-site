@@ -125,6 +125,52 @@ class CanvasRuntimeParityTest extends TestCase
         }
     }
 
+    public function test_customer_canvas_runtime_is_byte_identical_to_the_shared_package(): void
+    {
+        $package = base_path('../saas-platform/packages/saas-platform/modules/theme-runtime');
+        self::assertDirectoryExists($package);
+
+        $overrideDir = resource_path('views/vendor/theme-runtime/canvas');
+        foreach (glob($package . '/resources/views/canvas/*.blade.php') ?: [] as $packageView) {
+            $override = $overrideDir . '/' . basename($packageView);
+            self::assertFileExists($override, 'shared package view has no customer override: ' . basename($packageView));
+            self::assertSame(
+                hash_file('sha256', $packageView),
+                hash_file('sha256', $override),
+                'customer canvas override diverges from the shared package: ' . basename($packageView),
+            );
+        }
+        foreach (glob($overrideDir . '/*.blade.php') ?: [] as $override) {
+            $packageFile = $package . '/resources/views/canvas/' . basename($override);
+            self::assertFileExists($packageFile, 'override without a shared counterpart: ' . basename($override));
+            self::assertSame(
+                hash_file('sha256', $packageFile),
+                hash_file('sha256', $override),
+                'customer canvas override diverges from the shared package: ' . basename($override),
+            );
+        }
+
+        $vendor = base_path('vendor/saas-platform/modules-theme-runtime');
+        self::assertDirectoryExists($vendor);
+        $shared = [];
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($package, \FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if ($file->isFile()) {
+                $shared[str_replace('\\', '/', substr($file->getPathname(), strlen($package) + 1))] = hash_file('sha256', $file->getPathname());
+            }
+        }
+        $local = [];
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($vendor, \FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if ($file->isFile()) {
+                $local[str_replace('\\', '/', substr($file->getPathname(), strlen($vendor) + 1))] = hash_file('sha256', $file->getPathname());
+            }
+        }
+        ksort($shared);
+        ksort($local);
+        self::assertSame($shared, $local, 'the vendored runtime copy is not byte-identical to the shared package');
+    }
+
     private function foodMartTheme(): array
     {
         return [

@@ -805,7 +805,7 @@ class ThemeDesignController extends Controller
             if (!empty($catalog['buttons'])) {
                 foreach ($catalog['buttons'] as $bp) {
                     $ref = AssetRef::KIND_BUTTON_PACK . ':' . ($bp['slug'] ?? '');
-                    if ($siteEntitlements->hasGrant($ref) || !empty($bp['is_granted']) || ($bp['access_type'] ?? '') === 'free') {
+                    if ($siteEntitlements->hasGrant($ref)) {
                         $grantedButtonPacks[] = $bp;
                     }
                 }
@@ -813,7 +813,7 @@ class ThemeDesignController extends Controller
             if (!empty($catalog['icons'])) {
                 foreach ($catalog['icons'] as $ip) {
                     $ref = AssetRef::KIND_ICON_PACK . ':' . ($ip['slug'] ?? '');
-                    if ($siteEntitlements->hasGrant($ref) || !empty($ip['is_granted']) || ($ip['access_type'] ?? '') === 'free') {
+                    if ($siteEntitlements->hasGrant($ref)) {
                         $grantedIconPacks[] = $ip;
                     }
                 }
@@ -821,7 +821,7 @@ class ThemeDesignController extends Controller
             if (!empty($catalog['headers'])) {
                 foreach ($catalog['headers'] as $hp) {
                     $ref = AssetRef::KIND_HEADER . ':' . ($hp['slug'] ?? '');
-                    if ($siteEntitlements->hasGrant($ref) || !empty($hp['is_granted']) || ($hp['access_type'] ?? '') === 'free') {
+                    if ($siteEntitlements->hasGrant($ref)) {
                         $grantedHeaders[] = $hp;
                     }
                 }
@@ -829,7 +829,7 @@ class ThemeDesignController extends Controller
             if (!empty($catalog['footers'])) {
                 foreach ($catalog['footers'] as $fp) {
                     $ref = AssetRef::KIND_FOOTER . ':' . ($fp['slug'] ?? '');
-                    if ($siteEntitlements->hasGrant($ref) || !empty($fp['is_granted']) || ($fp['access_type'] ?? '') === 'free') {
+                    if ($siteEntitlements->hasGrant($ref)) {
                         $grantedFooters[] = $fp;
                     }
                 }
@@ -837,7 +837,7 @@ class ThemeDesignController extends Controller
             if (!empty($catalog['sections'])) {
                 foreach ($catalog['sections'] as $sp) {
                     $ref = AssetRef::KIND_SECTION . ':' . ($sp['slug'] ?? '');
-                    if ($siteEntitlements->hasGrant($ref) || !empty($sp['is_granted']) || ($sp['access_type'] ?? '') === 'free') {
+                    if ($siteEntitlements->hasGrant($ref)) {
                         $grantedSections[] = $sp;
                     }
                 }
@@ -1450,7 +1450,9 @@ class ThemeDesignController extends Controller
      */
     public function canvasMotionAssets(MotionRuntimeManifestReader $reader): JsonResponse
     {
-        $manifest = $reader->read();
+        // ADR-091: always re-read. A grant revoked in the SaaS panel must
+        // disappear on the very next canvas refresh, never after a TTL.
+        $manifest = $reader->readFresh();
         $assets = collect($manifest['assets'] ?? [])->map(fn(array $a): array => [
             'asset_id' => $a['asset_id'] ?? null,
             'slug'     => $a['slug'] ?? $a['asset_id'] ?? null,
@@ -1468,6 +1470,33 @@ class ThemeDesignController extends Controller
         // placed motion shows nothing (e.g. «نیازمند لایسنس پرمیوم»). Ids and
         // reason codes only, already validated by the reader.
         return response()->json(['assets' => $assets, 'locked' => $manifest['locked_assets'] ?? []]);
+    }
+
+    /**
+     * DELETE theme-design/canvas/motion-assets/{assetId}
+     *
+     * ADR-091: the canvas widget's revoke action. The platform deletes the
+     * canonical grant, busts its cache and the local manifest cache is
+     * forgotten immediately, so the next fetch can no longer see the asset.
+     */
+    public function canvasRevokeMotionGrant(string $assetId, \App\Services\MotionGraphics\MotionRuntimeCache $cache): JsonResponse
+    {
+        $result = app(\App\Services\PlatformApiService::class)->revokeMotionGrant($assetId);
+
+        if (! ($result['success'] ?? false)) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['message'] ?? 'لغو دسترسی موشن از سوی پلتفرم پذیرفته نشد.',
+            ], 422);
+        }
+
+        $cache->forget();
+
+        return response()->json([
+            'success' => true,
+            'message' => $result['message'] ?? 'دسترسی موشن لغو شد.',
+            'assets' => [],
+        ]);
     }
 
     /**
@@ -2109,13 +2138,23 @@ class ThemeDesignController extends Controller
 
         // No default type/category: an unfiltered request must return every
         // template, not only the header/navigation slice.
+        $requestedType = $request->query('type') ?: null;
         $templates = $this->templateSvc->list(
-            type: $request->query('type') ?: null,
+            type: $requestedType === 'section' ? null : $requestedType,
             category: $request->query('category') ?: null,
             term: $request->query('search') ?: null,
             activeThemeSlug: $activeSlug,
             unlockedScopes: $unlockedScopes,
         );
+
+        if ($requestedType === 'section') {
+            // The «سکشن‌ها» tab is the remaining library bucket: sections and
+            // full-page templates, never headers/footers.
+            $templates = array_values(array_filter(
+                $templates,
+                fn (array $tpl): bool => in_array($tpl['type'] ?? null, ['section', 'page'], true),
+            ));
+        }
 
         // Incorporate granted remote presets (headers, footers, sections)
         try {
@@ -2126,7 +2165,7 @@ class ThemeDesignController extends Controller
             if ((!$typeFilter || $typeFilter === 'header') && !empty($catalog['headers'])) {
                 foreach ($catalog['headers'] as $hp) {
                     $ref = AssetRef::KIND_HEADER . ':' . ($hp['slug'] ?? '');
-                    if ($entitlements->hasGrant($ref) || !empty($hp['is_granted']) || ($hp['access_type'] ?? '') === 'free') {
+                    if ($entitlements->hasGrant($ref)) {
                         $templates[] = [
                             'id'            => 'remote:header:' . $hp['slug'],
                             'source'        => 'remote_granted',
@@ -2149,7 +2188,7 @@ class ThemeDesignController extends Controller
             if ((!$typeFilter || $typeFilter === 'footer') && !empty($catalog['footers'])) {
                 foreach ($catalog['footers'] as $fp) {
                     $ref = AssetRef::KIND_FOOTER . ':' . ($fp['slug'] ?? '');
-                    if ($entitlements->hasGrant($ref) || !empty($fp['is_granted']) || ($fp['access_type'] ?? '') === 'free') {
+                    if ($entitlements->hasGrant($ref)) {
                         $templates[] = [
                             'id'            => 'remote:footer:' . $fp['slug'],
                             'source'        => 'remote_granted',
@@ -2172,7 +2211,7 @@ class ThemeDesignController extends Controller
             if ((!$typeFilter || $typeFilter === 'section') && !empty($catalog['sections'])) {
                 foreach ($catalog['sections'] as $sp) {
                     $ref = AssetRef::KIND_SECTION . ':' . ($sp['slug'] ?? '');
-                    if ($entitlements->hasGrant($ref) || !empty($sp['is_granted']) || ($sp['access_type'] ?? '') === 'free') {
+                    if ($entitlements->hasGrant($ref)) {
                         $templates[] = [
                             'id'            => 'remote:section:' . $sp['slug'],
                             'source'        => 'remote_granted',
@@ -2250,8 +2289,9 @@ class ThemeDesignController extends Controller
 
             $entitlements = $this->assetEntitlements()->current();
             $ref = AssetRef::make($remoteKind, $remoteSlug);
-            $isPaid = ($matched['access_type'] ?? 'free') === 'paid';
-            if ($isPaid && !$entitlements->hasGrant($ref) && empty($matched['is_granted'])) {
+            // ADR-091: no default/free/is_granted shortcut. A remote asset is
+            // insertable only while the tenant holds a canonical grant row.
+            if (!$entitlements->hasGrant($ref)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'این دارایی نیازمند خرید یا اختصاص دسترسی از سوی مدیریت ساس است.',

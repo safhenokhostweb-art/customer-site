@@ -162,6 +162,36 @@ class TemplateLibraryInsertTest extends TestCase
         $this->get('/theme-runtime/library/nope.webp')->assertNotFound();
     }
 
+    public function test_the_sections_tab_returns_only_sections_and_pages_and_headers_tab_only_headers(): void
+    {
+        $headers = $this->actingAs($this->admin)->getJson(route('admin.theme-design.canvas.templates', ['type' => 'header']))->assertOk()->json('templates');
+        $this->assertNotEmpty($headers);
+        $this->assertSame(['header'], array_values(array_unique(array_column($headers, 'type'))));
+
+        $sections = $this->actingAs($this->admin)->getJson(route('admin.theme-design.canvas.templates', ['type' => 'section']))->assertOk()->json('templates');
+        $this->assertNotEmpty($sections);
+        $this->assertEqualsCanonicalizing(['page', 'section'], array_values(array_unique(array_column($sections, 'type'))));
+
+        $footers = $this->actingAs($this->admin)->getJson(route('admin.theme-design.canvas.templates', ['type' => 'footer']))->assertOk()->json('templates');
+        $this->assertNotEmpty($footers);
+        $this->assertSame(['footer'], array_values(array_unique(array_column($footers, 'type'))));
+    }
+
+    public function test_auth_industrial_is_hidden_and_not_insertable_without_a_grant(): void
+    {
+        \App\Models\Setting::set(\App\Services\AssetProvisioning\AssetEntitlementClient::LAST_GOOD_SETTING, json_encode(
+            \SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements::none()->toPayload()
+        ), 'platform');
+        app(\App\Services\AssetProvisioning\AssetEntitlementClient::class)->forget();
+
+        $templates = $this->actingAs($this->admin)->getJson(route('admin.theme-design.canvas.templates'))->assertOk()->json('templates');
+        $this->assertNotContains('lib:auth-solar-industrial', array_column($templates, 'id'));
+
+        $this->actingAs($this->admin)
+            ->postJson(route('admin.theme-design.canvas.insert-template'), ['template_id' => 'lib:auth-solar-industrial'])
+            ->assertStatus(403);
+    }
+
     public function test_an_unknown_library_id_is_rejected(): void
     {
         $this->actingAs($this->admin)->postJson(route('admin.theme-design.canvas.insert-template'), ['template_id' => 'lib:nope'])->assertStatus(422);

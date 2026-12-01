@@ -454,6 +454,7 @@ Route::middleware('install.check')->group(function () {
             Route::post('theme-design/canvas/discard-draft',              [ThemeDesignController::class, 'canvasDiscardDraft'])->name('theme-design.canvas-discard-draft');
             // Motion Picker — this site's own permitted Motion assets (from the existing runtime manifest)
             Route::get('theme-design/canvas/motion-assets',               [ThemeDesignController::class, 'canvasMotionAssets'])->name('theme-design.canvas-motion-assets');
+            Route::delete('theme-design/canvas/motion-assets/{assetId}',  [ThemeDesignController::class, 'canvasRevokeMotionGrant'])->name('theme-design.canvas-motion-revoke')->where('assetId', '[a-z0-9-]+');
             // Phase 4B.5 — tenant-safe entity options for binding selectors (read-only)
             Route::get('theme-design/canvas/binding-entities/{source}',   [ThemeDesignController::class, 'canvasBindingEntities'])->name('theme-design.canvas-binding-entities');
             // Canvas overhaul Unit 4: unified link picker (pages, products, categories, posts, courses).
