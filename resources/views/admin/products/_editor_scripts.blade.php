@@ -24,6 +24,47 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    (function () {
+        // ── مشخصات فنی — افزودن / حذف ردیف بدون رفتن به حالت TinyMCE ──────
+        var specRoot = document.getElementById('specifications-root');
+        var specAdd  = document.getElementById('spec-add-row');
+        if (!specRoot) { return; }
+
+        function specRowHtml(idx) {
+            return '<div class="spec-row" data-spec-row style="display:flex; gap:0.5rem; margin-bottom:0.5rem; flex-wrap:wrap;">'
+                 +   '<input type="text" class="form-input flex-1" style="min-width:10rem;" name="specifications[' + idx + '][key]" value="" placeholder="نام ویژگی" aria-label="نام ویژگی">'
+                 +   '<input type="text" class="form-input flex-2" style="min-width:14rem;" name="specifications[' + idx + '][value]" value="" placeholder="مقدار" aria-label="مقدار ویژگی">'
+                 +   '<button type="button" class="btn btn-danger btn-sm spec-remove-row">حذف</button>'
+                 + '</div>';
+        }
+
+        if (specAdd) {
+            specAdd.addEventListener('click', function () {
+                var rows = specRoot.querySelectorAll('[data-spec-row]');
+                var idx = rows.length;
+                var wrap = document.createElement('div');
+                wrap.innerHTML = specRowHtml(idx);
+                specRoot.appendChild(wrap.firstElementChild);
+            });
+        }
+
+        specRoot.addEventListener('click', function (e) {
+            var btn = e.target.closest('.spec-remove-row');
+            if (!btn) { return; }
+            var row = btn.closest('[data-spec-row]');
+            if (!row || !row.parentNode) { return; }
+            row.parentNode.removeChild(row);
+            // Re-index remaining field names so the server gets a dense list.
+            var remaining = specRoot.querySelectorAll('[data-spec-row]');
+            remaining.forEach(function (r, i) {
+                var inputs = r.querySelectorAll('input[name^="specifications["]');
+                inputs.forEach(function (el) {
+                    el.name = el.name.replace(/^specifications\[\d+\]/, 'specifications[' + i + ']');
+                });
+            });
+        });
+    })();
+
     var faqRoot = document.getElementById('faq-items-root');
     var faqAdd = document.getElementById('faq-add-row');
     if (faqRoot && typeof tinymce !== 'undefined' && window.AdminTinyMCE) {

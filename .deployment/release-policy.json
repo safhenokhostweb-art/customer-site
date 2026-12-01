@@ -83,6 +83,13 @@
                                                   "reviewed_by":  "safhenokhostweb-art",
                                                   "reviewed_at":  "2026-11-25",
                                                   "reason":  "Create-only migration: up() creates site_themes (guarded by hasTable); down() drops only that table (rollback of its own creation). No existing data is altered."
+                                              },
+                                              {
+                                                  "path":  "database/migrations/2026_12_01_100000_add_product_short_description_focus_keyword_specifications.php",
+                                                  "sha256":  "b3d94fd06df3bd2ca3f4d81fdda9fadb5d111e99f646fd71e35246375293e1d5",
+                                                  "reviewed_by":  "safhenokhostweb-art",
+                                                  "reviewed_at":  "2026-12-01",
+                                                  "reason":  "Additive-only product SEO migration: up() adds three nullable columns (short_description, focus_keyword, specifications) behind hasTable/hasColumn guards; down() drops only those three columns and never touches existing rows or other tables."
                                               }
                                           ]
                          },

@@ -27,14 +27,15 @@ class ContentAiAssistantService
     // excerpt, meta_description, focus_keyword, tags, image_keywords)
     // ──────────────────────────────────────────────────────────────────────────
 
-    public function generateSeoContent(string $type, string $prompt, ?string $extraContext = null): array
+    public function generateSeoContent(string $type, string $prompt, ?string $extraContext = null, array $options = []): array
     {
-        $systemPrompt = $this->buildSeoSystemPrompt($type, $extraContext);
-        $userPrompt   = $this->buildSeoUserPrompt($type, $prompt);
+        $productSchema = ! empty($options['use_product_schema']);
+        $systemPrompt = $this->buildSeoSystemPrompt($type, $extraContext, $productSchema);
+        $userPrompt   = $this->buildSeoUserPrompt($type, $prompt, $productSchema);
 
         $direct = $this->tryServerDirect($systemPrompt, $userPrompt, true);
         if ($direct['success']) {
-            return $this->parseSeoResponse($direct['content'], $direct['provider'] ?? 'ai');
+            return $this->parseSeoResponse($direct['content'], $direct['provider'] ?? 'ai', $productSchema);
         }
 
         $job = AiGenerationJob::create([
@@ -53,7 +54,7 @@ class ContentAiAssistantService
         ];
     }
 
-    private function buildSeoSystemPrompt(string $type, ?string $context): string
+    private function buildSeoSystemPrompt(string $type, ?string $context, bool $productSchema = false): string
     {
         $roleMap = [
             SiteContent::TYPE_ARTICLE  => 'متخصص SEO و نویسنده محتوای فارسی',
@@ -63,15 +64,36 @@ class ContentAiAssistantService
         ];
         $role = $roleMap[$type] ?? 'متخصص SEO و نویسنده محتوای حرفه‌ای فارسی';
 
-        $prompt = "تو یک {$role} هستی. همیشه خروجی JSON معتبر با این فیلدها برمی‌گردانی:\n"
-                . "- \"title\": عنوان اصلی (50-60 کاراکتر، SEO-friendly، شامل کلمه کلیدی)\n"
-                . "- \"html_body\": محتوای HTML کامل — تگ‌های h2، h3، p، ul، li، strong — بدون h1 — حداقل ۴ بخش h2 هر کدام با ۲-۳ پاراگراف\n"
-                . "- \"excerpt\": خلاصه ۱-۲ جمله (150-160 کاراکتر)\n"
-                . "- \"meta_description\": توضیحات متا 150-160 کاراکتر برای گوگل (شامل call-to-action)\n"
-                . "- \"focus_keyword\": کلمه کلیدی اصلی (1-3 کلمه فارسی)\n"
-                . "- \"tags\": آرایه JSON از 5-8 برچسب فارسی\n"
-                . "- \"image_keywords\": آرایه JSON از 3 کلمه انگلیسی برای جستجوی تصویر (مثلاً [\"product photography\", \"shopping\"])\n"
-                . "فقط JSON خالص برگردان، بدون توضیح، بدون markdown.";
+        if ($productSchema) {
+            $prompt = "تو یک {$role} هستی که برای فروشگاه‌های آنلاین فارسی کار می‌کند. "
+                . "خروجی همیشه باید JSON خالص و معتبر باشد (بدون توضیح، بدون markdown، بدون ```). "
+                . "\n\nساختار خروجی (ریشه یک شیٔ JSON با کلیدهای زیر است):\n"
+                . "- \"title\": عنوان اصلی محصول (۵۰-۶۰ کاراکتر، SEO-friendly، شامل کلمه کلیدی)\n"
+                . "- \"short_description\": معرفی کوتاه و جذاب ۲-۳ جمله (فروش‌محور؛ ۲۵۰-۴۵۰ کاراکتر)\n"
+                . "- \"html_body\": محتوای HTML کامل — تگ‌های h2، h3، p، ul، li، strong — بدون h1 — حداقل ۴ بخش h2 هر کدام ۲-۳ پاراگراف — لیست مزایا، کاربردها و راهنمای خرید\n"
+                . "- \"slug\": نامک URL — کلمات فارسی با خط تیره، بدون فاصله، فقط حروف فارسی/انگلیسی و اعداد (مثلاً \"گوشی-موبایل-سامسونگ\" یا \"nike-running-shoes\") — حداکثر ۱۹۰ کاراکتر\n"
+                . "- \"meta_title\": عنوان متا (حداکثر ۶۰ کاراکتر، شامل کلمه کلیدی)\n"
+                . "- \"meta_description\": توضیح متا ۱۴۰-۱۵۵ کاراکتر (call-to-action قوی)\n"
+                . "- \"focus_keyword\": کلمهٔ کلیدی کانونی (۱-۳ کلمه، فارسی)\n"
+                . "- \"tags\": آرایهٔ JSON از ۵-۸ برچسب فارسی مرتبط\n"
+                . "- \"specifications\": آرایهٔ JSON از ۵ تا ۱۰ شیٔ {\"key\": \"...\", \"value\": \"...\"} شامل مشخصات فنی واقعی و تخصصی (جنس، ابعاد، وزن، گارانتی، ویژگی‌های کلیدی، رنگ، کشور سازنده، استاندارد، ...)\n"
+                . "- \"faqs\": آرایهٔ JSON از ۳ تا ۴ شیٔ {\"question\": \"...\", \"answer\": \"...\"} (سؤالات متداول خریداران + پاسخ کوتاه و روان)\n"
+                . "- \"image_keywords\": آرایهٔ JSON از ۳ کلمهٔ انگلیسی برای جستجوی تصویر مرتبط\n\n"
+                . "اصول محتوای محصول:\n"
+                . "- لحن فروش‌محور، قانع‌کننده، حرفه‌ای — به زبان فارسی روان\n"
+                . "- استفادهٔ طبیعی از کلمهٔ کلیدی (نه تکرار مصنوعی)\n"
+                . "- مشخصات فنی واقعی و مرتبط با دسته (مثلاً برای موبایل: صفحه‌نمایش، باتری، دوربین، رم، حافظه، سیستم‌عامل، گارانتی)\n";
+        } else {
+            $prompt = "تو یک {$role} هستی. همیشه خروجی JSON معتبر با این فیلدها برمی‌گردانی:\n"
+                    . "- \"title\": عنوان اصلی (50-60 کاراکتر، SEO-friendly، شامل کلمه کلیدی)\n"
+                    . "- \"html_body\": محتوای HTML کامل — تگ‌های h2، h3، p، ul، li، strong — بدون h1 — حداقل ۴ بخش h2 هر کدام با ۲-۳ پاراگراف\n"
+                    . "- \"excerpt\": خلاصه ۱-۲ جمله (150-160 کاراکتر)\n"
+                    . "- \"meta_description\": توضیحات متا 150-160 کاراکتر برای گوگل (شامل call-to-action)\n"
+                    . "- \"focus_keyword\": کلمه کلیدی اصلی (1-3 کلمه فارسی)\n"
+                    . "- \"tags\": آرایه JSON از 5-8 برچسب فارسی\n"
+                    . "- \"image_keywords\": آرایه JSON از 3 کلمه انگلیسی برای جستجوی تصویر (مثلاً [\"product photography\", \"shopping\"])\n"
+                    . "فقط JSON خالص برگردان، بدون توضیح، بدون markdown.";
+        }
 
         if ($context) {
             $prompt .= "\n\nزمینه کسب‌وکار: {$context}";
@@ -79,7 +101,7 @@ class ContentAiAssistantService
         return $prompt;
     }
 
-    private function buildSeoUserPrompt(string $type, string $prompt): string
+    private function buildSeoUserPrompt(string $type, string $prompt, bool $productSchema = false): string
     {
         $typeLabels = [
             SiteContent::TYPE_ARTICLE => 'مقاله',
@@ -89,44 +111,141 @@ class ContentAiAssistantService
         ];
         $typeName = $typeLabels[$type] ?? 'محتوا';
 
-        return "یک {$typeName} کامل، حرفه‌ای و SEO-optimized درباره موضوع زیر بنویس:\n\n«{$prompt}»\n\n"
-             . "ساختار html_body الزامی:\n"
-             . "- پاراگراف مقدمه جذاب که کلمه کلیدی در آن هست\n"
-             . "- حداقل ۴ بخش با تیتر h2\n"
-             . "- هر بخش ۲-۳ پاراگراف توضیح کامل\n"
-             . "- در جاهای مناسب از h3 و ul/li استفاده کن\n"
-             . "- یک نتیجه‌گیری قوی با call-to-action\n"
-             . "- از h1 استفاده نکن\n"
-             . "خروجی فقط JSON.";
+        $body = "یک {$typeName} کامل، حرفه‌ای و SEO-optimized درباره موضوع زیر بنویس:\n\n«{$prompt}»\n\n"
+              . "ساختار html_body الزامی:\n"
+              . "- پاراگراف مقدمه جذاب که کلمه کلیدی در آن باشد\n"
+              . "- حداقل ۴ بخش با تیتر h2\n"
+              . "- هر بخش ۲-۳ پاراگراف توضیح کامل\n"
+              . "- در جاهای مناسب از h3 و ul/li استفاده کن\n"
+              . "- یک نتیجه‌گیری قوی با call-to-action\n"
+              . "- از h1 استفاده نکن\n";
+
+        if ($productSchema) {
+            $body .= "\nخروجی JSON کامل و ساختاریافته برای صفحهٔ محصول تولید کن. "
+                  . "معرفی کوتاه، توضیح بلند، مشخصات فنی واقعی (با توجه به نوع محصول)، "
+                  . "سؤالات متداول خریداران، برچسب‌ها، نامک، متا و کلمهٔ کلیدی کانونی.";
+        } else {
+            $body .= "خروجی فقط JSON.";
+        }
+
+        return $body;
     }
 
-    private function parseSeoResponse(string $json, string $provider): array
+    private function parseSeoResponse(string $json, string $provider, bool $productSchema = false): array
     {
         $json = preg_replace('/^```(?:json)?\s*/m', '', $json);
         $json = preg_replace('/\s*```$/m', '', $json);
         $data = json_decode(trim($json), true);
 
-        if (!$data || !isset($data['title'])) {
+        if (!$data || (!isset($data['title']) && !isset($data['html_body']) && !isset($data['short_description']))) {
             return ['success' => false, 'error' => 'خروجی AI قابل پردازش نبود'];
         }
+
+        $result = [
+            'title'            => $data['title'] ?? '',
+            'html_body'        => $data['html_body'] ?? ($data['description'] ?? ''),
+            'description'      => $data['html_body'] ?? ($data['description'] ?? ''),
+            'excerpt'          => $data['excerpt'] ?? '',
+            'short_description'=> $data['short_description'] ?? ($data['excerpt'] ?? ''),
+            'slug'             => $this->normalizeSlug((string) ($data['slug'] ?? '')),
+            'meta_title'       => $data['meta_title'] ?? ($data['title'] ?? ''),
+            'meta_description' => $data['meta_description'] ?? '',
+            'focus_keyword'    => $data['focus_keyword'] ?? '',
+            'tags'             => $this->normalizeTags($data['tags'] ?? null),
+            'image_keywords'   => is_array($data['image_keywords'] ?? null) ? array_values($data['image_keywords']) : [],
+            'specifications'   => $this->normalizeSpecifications($data['specifications'] ?? null),
+            'faqs'             => $this->normalizeFaqs($data['faqs'] ?? null),
+        ];
 
         return [
             'success'  => true,
             'provider' => $provider,
-            'data'     => [
-                'title'            => $data['title'] ?? '',
-                'html_body'        => $data['html_body'] ?? '',
-                'excerpt'          => $data['excerpt'] ?? '',
-                'meta_description' => $data['meta_description'] ?? '',
-                'focus_keyword'    => $data['focus_keyword'] ?? '',
-                'tags'             => is_array($data['tags'])
-                    ? implode('، ', $data['tags'])
-                    : ($data['tags'] ?? ''),
-                'image_keywords'   => is_array($data['image_keywords'])
-                    ? $data['image_keywords']
-                    : [],
-            ],
+            'data'     => $result,
         ];
+    }
+
+    /**
+     * Normalize the AI-returned slug to a Persian-friendly URL slug. The
+     * server still applies uniqueness — this just keeps the AI answer safe
+     * for direct embedding into the slug field.
+     */
+    private function normalizeSlug(string $raw): string
+    {
+        try {
+            return \App\Helpers\SlugHelper::make($raw);
+        } catch (\Throwable $e) {
+            return '';
+        }
+    }
+
+    /**
+     * Coerce the AI-returned specifications into a uniform array of
+     * {"key","value"} pairs. Rows whose `key` is missing or empty after
+     * trim are dropped, regardless of value: this guarantees we never persist
+     * an orphan half-row from a malformed AI payload.
+     */
+    private function normalizeSpecifications($raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $k = isset($row['key']) ? trim((string) $row['key']) : '';
+            $v = isset($row['value']) ? trim((string) $row['value']) : '';
+
+            if ($k === '') {
+                continue;
+            }
+            $out[] = ['key' => $k, 'value' => $v];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Coerce FAQ array into a uniform {"question","answer"} shape.
+     */
+    private function normalizeFaqs($raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $q = isset($row['question']) ? trim((string) $row['question']) : (isset($row['q']) ? trim((string) $row['q']) : '');
+            $a = isset($row['answer']) ? trim((string) $row['answer']) : (isset($row['a']) ? trim((string) $row['a']) : '');
+            if ($q === '' && $a === '') {
+                continue;
+            }
+            $out[] = ['question' => $q, 'answer' => $a];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Tags arrive more reliably as a JSON array, but tolerate a comma- or
+     * space-delimited Persian string.
+     */
+    private function normalizeTags($raw): array
+    {
+        if (is_array($raw)) {
+            return array_values(array_filter(array_map('trim', array_map('strval', $raw))));
+        }
+        if (!is_string($raw) || $raw === '') {
+            return [];
+        }
+        $parts = preg_split('/[,\s،]+/u', $raw) ?: [];
+        return array_values(array_filter(array_map('trim', $parts)));
     }
 
     // ──────────────────────────────────────────────────────────────────────────

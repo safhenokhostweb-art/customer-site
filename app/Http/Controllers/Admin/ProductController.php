@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Helpers\CurrencyHelper;
+use App\Helpers\SlugHelper;
 use App\Models\Product;
 use App\Models\ProductBundle;
 use App\Models\ProductImage;
@@ -11,6 +12,7 @@ use App\Models\ProductTag;
 use App\Models\ProductVariant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class ProductController extends Controller
@@ -41,7 +43,17 @@ class ProductController extends Controller
     public function store(Request $request)
     {
         $data = $this->validateProduct($request);
-        $data['slug'] = $data['slug'] ?: Str::slug($data['title']);
+
+        // 2026-11-30 production fix — Persist a URL-safe, Persian-friendly and
+        // collision-free slug. Stock `Str::slug('گوشی موبایل')` returns `''`,
+        // which previously triggered MySQL 1364 (no default) / 1062 (duplicate
+        // '') and shipped as HTTP 500 on فروشگاه > محصولات.
+        $data['slug'] = SlugHelper::ensureUnique(
+            $data['slug'] !== '' && $data['slug'] !== null ? $data['slug'] : $data['title'],
+            'products',
+            'slug'
+        );
+
         $data['order'] = Product::max('order') + 1;
 
         $product = DB::transaction(function () use ($data, $request) {
@@ -74,6 +86,30 @@ class ProductController extends Controller
     public function update(Request $request, Product $product)
     {
         $data = $this->validateProduct($request);
+
+        // Same Persist + collision logic as store(): if the user left the slug
+        // unchanged we keep it (it belongs to this row), otherwise we resolve
+        // a unique one against the rest of the table.
+        $currentSlug = (string) $product->slug;
+        $incoming = (string) ($data['slug'] ?? '');
+        if ($incoming === '' || $incoming === $currentSlug) {
+            $data['slug'] = $currentSlug !== '' ? $currentSlug : SlugHelper::ensureUnique(
+                (string) ($data['title'] ?? 'item'),
+                'products',
+                'slug',
+                'id',
+                $product->id
+            );
+        } else {
+            $data['slug'] = SlugHelper::ensureUnique(
+                $incoming,
+                'products',
+                'slug',
+                'id',
+                $product->id
+            );
+        }
+
         DB::transaction(function () use ($product, $data, $request) {
             $product->update($data);
             $this->syncExtended($product, $request);
@@ -102,18 +138,26 @@ class ProductController extends Controller
     private function syncTags(Product $product, Request $request): void
     {
         $ids = array_filter(array_map('intval', (array) $request->input('tag_ids', [])));
-        foreach (preg_split('/\s*,\s*/', (string) $request->input('new_tags', ''), -1, PREG_SPLIT_NO_EMPTY) as $name) {
-            $slug = Str::slug($name);
-            if ($slug === '') {
+
+        // Accept both the Latin comma and the Persian comma (،) — the AI
+        // assistant and Persian keyboards emit the latter.
+        $names = preg_split('/\s*[,،]\s*/u', (string) $request->input('new_tags', ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach ($names as $name) {
+            $name = trim($name);
+            if ($name === '') {
                 continue;
             }
+
+            // Persian tags must keep their letters: Str::slug() would collapse
+            // them to '' and the tag would silently disappear.
+            $slug = SlugHelper::ensureUnique($name, 'product_tags', 'slug');
             $tag = ProductTag::query()->firstOrCreate(
                 ['slug' => $slug],
                 ['name' => $name, 'tag_type' => 'label']
             );
             $ids[] = $tag->id;
         }
-        $product->tags()->sync(array_unique($ids));
+        $product->tags()->sync(array_values(array_unique($ids)));
     }
 
     private function syncAttributeValues(Product $product, Request $request): void
@@ -228,7 +272,11 @@ class ProductController extends Controller
 
     private function validateProduct(Request $request): array
     {
-        $data = $request->validate([
+        $hasShortDescription = Schema::hasColumn('products', 'short_description');
+        $hasFocusKeyword    = Schema::hasColumn('products', 'focus_keyword');
+        $hasSpecifications  = Schema::hasColumn('products', 'specifications');
+
+        $rules = [
             'title' => 'required|string|max:255',
             'slug' => 'nullable|string|max:255',
             'status' => 'required|in:draft,published',
@@ -265,7 +313,21 @@ class ProductController extends Controller
             'bundle_pricing' => 'nullable|in:sum_discount,fixed',
             'bundle_fixed_price' => 'nullable|numeric|min:0',
             'bundle_discount_percent' => 'nullable|numeric|min:0|max:100',
-        ]);
+        ];
+
+        if ($hasShortDescription) {
+            $rules['short_description'] = 'nullable|string|max:2000';
+        }
+        if ($hasFocusKeyword) {
+            $rules['focus_keyword'] = 'nullable|string|max:191';
+        }
+        if ($hasSpecifications) {
+            $rules['specifications'] = 'nullable|array';
+            $rules['specifications.*.key']   = 'nullable|string|max:191';
+            $rules['specifications.*.value'] = 'nullable|string|max:2000';
+        }
+
+        $data = $request->validate($rules);
 
         $data['price'] = CurrencyHelper::toStorageValue($data['price']);
         if (isset($data['sale_price']) && $data['sale_price'] !== '' && $data['sale_price'] !== null) {
@@ -302,7 +364,44 @@ class ProductController extends Controller
         }
         unset($data['faq_items']);
 
+        if (empty($data['slug'])) {
+            // Will be resolved/unique in store()/update() once we have the
+            // title. Keep the key present so the model doesn't fall back to
+            // its booted-empty-slug guard (the title-based slug path will
+            // then take over when `title` is set).
+            $data['slug'] = '';
+        }
+
+        if (! empty($data['specifications'])) {
+            $specs = [];
+            foreach ((array) $data['specifications'] as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $k = trim((string) ($row['key'] ?? ''));
+                $v = trim((string) ($row['value'] ?? ''));
+                if ($k === '' && $v === '') {
+                    continue;
+                }
+                $specs[] = ['key' => $k, 'value' => $v];
+            }
+            $data['specifications'] = count($specs) > 0 ? $specs : null;
+        } else {
+            $data['specifications'] = null;
+        }
+
         $data['sale_ends_at'] = ! empty($data['sale_ends_at']) ? $data['sale_ends_at'] : null;
+
+        if (! $hasSpecifications) {
+            unset($data['specifications']);
+            $request->request->remove('specifications');
+        }
+        if (! $hasShortDescription) {
+            unset($data['short_description']);
+        }
+        if (! $hasFocusKeyword) {
+            unset($data['focus_keyword']);
+        }
 
         return $data;
     }

@@ -152,21 +152,44 @@ class SiteContentController extends Controller
 
     public function aiGenerate(Request $request)
     {
-        $allowedTypes = array_merge(array_keys(SiteContent::$TYPES), ['blog', 'product']);
+        $allowedTypes = array_merge(array_keys(SiteContent::$TYPES), ['blog', 'product', 'product_content']);
         $request->validate([
-            'type'   => 'required|in:' . implode(',', $allowedTypes),
-            'prompt' => 'required|string|min:5|max:1000',
-            'mode'   => 'in:full,steps,seo',
-            'context'=> 'nullable|string|max:300',
+            'type'              => 'required|in:' . implode(',', $allowedTypes),
+            'prompt'            => 'required|string|min:5|max:1000',
+            'mode'              => 'in:full,steps,seo',
+            'context'           => 'nullable|string|max:300',
+            'title'             => 'nullable|string|max:255',
+            'category'          => 'nullable|string|max:255',
+            'use_product_schema'=> 'nullable|boolean',
+            'language'          => 'nullable|string|in:fa,en,ar',
         ]);
 
         $type   = $request->input('type');
         $prompt = $request->input('prompt');
         $mode   = $request->input('mode', 'full');
-        $context = $request->input('context');
+
+        $contextParts = [];
+        if (($ctx = trim((string) $request->input('context', ''))) !== '') {
+            $contextParts[] = $ctx;
+        }
+        if (($cat = trim((string) $request->input('category', ''))) !== '') {
+            $contextParts[] = 'دسته‌بندی محصول: ' . $cat;
+        }
+        if (($ti = trim((string) $request->input('title', ''))) !== '' && $ti !== trim($prompt)) {
+            $contextParts[] = 'عنوان دقیق: ' . $ti;
+        }
+        $context = $contextParts ? implode("\n", $contextParts) : null;
 
         if ($mode === 'seo') {
-            $result = $this->ai->generateSeoContent($type, $prompt, $context);
+            $productLike = in_array($type, ['product', 'product_content'], true)
+                || (bool) $request->boolean('use_product_schema');
+
+            $result = $this->ai->generateSeoContent(
+                $type,
+                $prompt,
+                $context,
+                ['use_product_schema' => $productLike]
+            );
 
             if (!$result['success'] && ($result['queued'] ?? false)) {
                 return response()->json([
@@ -186,6 +209,7 @@ class SiteContentController extends Controller
                 'data'     => $result['data'],
                 'provider' => $result['provider'] ?? 'ai',
                 'mode'     => 'seo',
+                'schema'   => $productLike ? 'product' : 'article',
             ]);
         }
 

@@ -21,18 +21,36 @@ class Product extends Model
     {
         static::saving(function (Product $product): void {
             $product->is_active = $product->status === self::STATUS_PUBLISHED;
+
+            // Defensive guard: never persist an empty slug. `products.slug` is
+            // NOT NULL UNIQUE without a default, so an empty value raises
+            // "Field 'slug' doesn't have a default value" (1364) or 1062 on
+            // the second Persian-named product. We rely on the controller to
+            // author sane input, but this is a second-line safety net so a
+            // bad caller (CLI seeder, REST API, etc.) never reproduces the
+            // 2026-11-30 production 500.
+            if (! isset($product->slug) || trim((string) $product->slug) === '') {
+                $product->slug = \App\Helpers\SlugHelper::ensureUnique(
+                    (string) ($product->title ?? 'item'),
+                    'products',
+                    'slug',
+                    'id',
+                    $product->exists ? $product->getKey() : null
+                );
+            }
         });
     }
 
     protected $fillable = [
-        'title', 'slug', 'description', 'image', 'sku', 'category_id',
+        'title', 'slug', 'description', 'short_description', 'image', 'sku', 'category_id',
         'price', 'sale_price', 'stock', 'is_active', 'order',
-        'meta_title', 'meta_description', 'status', 'canonical_url', 'og_image', 'video_url',
+        'meta_title', 'meta_description', 'focus_keyword',
+        'status', 'canonical_url', 'og_image', 'video_url',
         'shipping_text', 'returns_text', 'faq', 'size_chart_url', 'size_chart_html',
         'is_new', 'sale_ends_at', 'low_stock_threshold', 'warranty_text', 'guarantee_text',
         'allow_backorder', 'min_order_qty', 'max_order_qty', 'views_count',
         'is_bundle', 'bundle_pricing', 'bundle_fixed_price', 'bundle_discount_percent',
-        'early_access', 'builder_content',
+        'early_access', 'builder_content', 'specifications',
     ];
 
     protected function casts(): array
@@ -50,6 +68,7 @@ class Product extends Model
             'bundle_fixed_price'      => 'decimal:2',
             'bundle_discount_percent' => 'decimal:2',
             'builder_content'         => 'array',
+            'specifications'          => 'array',
         ];
     }
 

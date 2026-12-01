@@ -28,6 +28,22 @@
             'a' => (string) ($row['a'] ?? ''),
         ];
     }, $faqRows));
+    $specRows = old('specifications');
+    if (! is_array($specRows)) {
+        $specRows = (isset($p->specifications) && is_array($p->specifications) && count($p->specifications) > 0)
+            ? $p->specifications
+            : [['key' => '', 'value' => '']];
+    }
+    $specRows = array_values(array_map(function ($row) {
+        if (! is_array($row)) {
+            return ['key' => '', 'value' => ''];
+        }
+
+        return [
+            'key'   => (string) ($row['key'] ?? ''),
+            'value' => (string) ($row['value'] ?? ''),
+        ];
+    }, $specRows));
 @endphp
 @if($isEdit ?? false)
     <div class="text-sm text-slate-600 mb-4 p-3 rounded-lg" style="background: var(--am-surface-muted, #f1f5f9); border: 1px solid var(--am-border, #e2e8f0); display:flex; flex-wrap:wrap; gap:0.5rem 1.25rem;">
@@ -109,11 +125,25 @@
 </fieldset>
 
 @include('admin.partials.ai-seo-widget', [
-    'aiWidgetId'   => 'product-form',
-    'aiType'       => 'product_content',
-    'aiTitleId'    => 'product-title',
-    'aiBodyId'     => 'product-description',
-    'aiUseTinymce' => true,
+    'aiWidgetId'        => 'product-form',
+    'aiType'            => 'product_content',
+    'aiTitleId'         => 'product-title',
+    'aiBodyId'          => 'product-description',
+    'aiShortDescId'     => 'product-short-description',
+    'aiSlugId'          => 'product-slug',
+    'aiMetaTitleId'     => 'product-meta-title',
+    'aiMetaDescId'      => 'product-meta-desc',
+    'aiFocusKeywordId'  => 'product-focus-keyword',
+    'aiTagsId'          => 'product-tags-select',
+    'aiNewTagsId'       => 'product-new-tags',
+    'aiSpecsRootId'     => 'specifications-root',
+    'aiSpecRowSelector' => '[data-spec-row]',
+    'aiSpecAddBtnId'    => 'spec-add-row',
+    'aiFaqRootId'       => 'faq-items-root',
+    'aiFaqRowSelector'  => '[data-faq-row]',
+    'aiFaqAddBtnId'     => 'faq-add-row',
+    'aiCategorySelector'=> '#product-category',
+    'aiUseTinymce'      => true,
 ])
 
 <fieldset class="admin-fieldset">
@@ -121,6 +151,11 @@
     <div class="form-group">
         <label class="form-label" for="product-description">توضیح کوتاه / بلند</label>
         <textarea id="product-description" name="description" rows="6">{{ old('description', $p->description) }}</textarea>
+    </div>
+    <div class="form-group">
+        <label class="form-label" for="product-short-description">معرفی کوتاه (۲ تا ۳ جمله — فروش‌محور)</label>
+        <textarea id="product-short-description" name="short_description" rows="3" maxlength="2000">{{ old('short_description', $p->short_description) }}</textarea>
+        <span class="admin-field-hint">در صفحه محصول و پیش‌نمایش‌ها به‌عنوان خلاصهٔ جذاب نمایش داده می‌شود. توسط دستیار هوش مصنوعی پر می‌شود.</span>
     </div>
     <div class="form-group">
         <label class="form-label" for="product-shipping">ارسال</label>
@@ -145,6 +180,24 @@
     <div class="form-group">
         <label class="form-label" for="product-sizechart-html">جدول سایز (HTML)</label>
         <textarea id="product-sizechart-html" name="size_chart_html" rows="4">{{ old('size_chart_html', $p->size_chart_html) }}</textarea>
+    </div>
+    <div class="form-group">
+        <div class="flex justify-between items-center flex-wrap gap-2 mb-2">
+            <label class="form-label mb-0" for="specifications-root">مشخصات فنی</label>
+            <button type="button" class="btn btn-secondary btn-sm" id="spec-add-row">افزودن مشخصه</button>
+        </div>
+        <span class="admin-field-hint block mb-3">برای هر ردیف، نام ویژگی (مثل جنس) و مقدار (مثلاً پنبهٔ ارگانیک) را وارد کنید. دستیار AI به‌طور خودکار ۵ تا ۱۰ مشخصهٔ تخصصی پر می‌کند.</span>
+        <div id="specifications-root">
+            @foreach($specRows as $i => $sp)
+                <div class="spec-row" data-spec-row style="display:flex; gap:0.5rem; margin-bottom:0.5rem; flex-wrap:wrap;">
+                    <input type="text" class="form-input flex-1" style="min-width:10rem;" name="specifications[{{ $i }}][key]" value="{{ $sp['key'] }}" placeholder="نام ویژگی" aria-label="نام ویژگی {{ $loop->iteration }}">
+                    <input type="text" class="form-input flex-2" style="min-width:14rem;" name="specifications[{{ $i }}][value]" value="{{ $sp['value'] }}" placeholder="مقدار" aria-label="مقدار ویژگی {{ $loop->iteration }}">
+                    @if(count($specRows) > 1)
+                        <button type="button" class="btn btn-danger btn-sm spec-remove-row">حذف</button>
+                    @endif
+                </div>
+            @endforeach
+        </div>
     </div>
     <div class="form-group">
         <div class="flex justify-between items-center flex-wrap gap-2 mb-2">
@@ -281,11 +334,18 @@
     <legend class="admin-fieldset__legend">سئو و اشتراک‌گذاری</legend>
     <div class="form-group">
         <label class="form-label" for="product-meta-title">عنوان متا</label>
-        <input id="product-meta-title" type="text" name="meta_title" value="{{ old('meta_title', $p->meta_title) }}">
+        <input id="product-meta-title" type="text" name="meta_title" value="{{ old('meta_title', $p->meta_title) }}" maxlength="255">
+        <span class="admin-field-hint">حداکثر ۶۰ کاراکتر. دستیار AI این را برای شما پر می‌کند.</span>
     </div>
     <div class="form-group">
         <label class="form-label" for="product-meta-desc">توضیح متا</label>
-        <textarea id="product-meta-desc" name="meta_description" rows="2">{{ old('meta_description', $p->meta_description) }}</textarea>
+        <textarea id="product-meta-desc" name="meta_description" rows="2" maxlength="500">{{ old('meta_description', $p->meta_description) }}</textarea>
+        <span class="admin-field-hint">۱۴۰ تا ۱۵۵ کاراکتر با call-to-action. توسط دستیار AI تولید می‌شود.</span>
+    </div>
+    <div class="form-group">
+        <label class="form-label" for="product-focus-keyword">کلمهٔ کلیدی کانونی (Focus Keyword)</label>
+        <input id="product-focus-keyword" type="text" name="focus_keyword" value="{{ old('focus_keyword', $p->focus_keyword) }}" maxlength="191" placeholder="مثلاً: گوشی موبایل سامسونگ">
+        <span class="admin-field-hint">کلمه‌ای که می‌خواهید در رتبهٔ گوگل بالا بیاید. دستیار AI آن را پیشنهاد می‌دهد.</span>
     </div>
     <div class="form-group">
         <label class="form-label" for="product-canonical">Canonical (اختیاری)</label>
