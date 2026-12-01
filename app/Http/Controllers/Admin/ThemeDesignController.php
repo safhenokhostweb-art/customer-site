@@ -2384,17 +2384,34 @@ class ThemeDesignController extends Controller
             ], 403);
         }
 
-        // Existing unauthorized Glass stays editable and renders demoted; only
+        // Existing unauthorized Glass/Curved stays editable and renders demoted; only
         // introducing, switching to, or duplicating it requires the exact grant.
-        if (!AssetAccessGate::isSkinAllowed('glass_nimbus', $entitlements)) {
-            $currentGlass = $this->glassBlockCounts($current);
-            foreach ($this->glassBlockCounts($incoming) as $identity => $count) {
-                if ($count > ($currentGlass[$identity] ?? 0)) {
-                    return response()->json([
-                        'success' => false,
-                        'error' => 'استفاده از پوسته «هدر شیشه‌ای مدرن» مستلزم لایسنس یا اختصاص دارایی از پنل ساس است.',
-                        'locked_skin' => 'glass_nimbus',
-                    ], 403);
+        $restrictedSkins = [
+            [
+                'skin' => 'glass_nimbus',
+                'error' => 'استفاده از پوسته «هدر شیشه‌ای مدرن» مستلزم لایسنس یا اختصاص دارایی از پنل ساس است.',
+                'matcher' => static fn (array $block, array $props, mixed $skin): bool => ($block['type'] ?? null) === 'header_glass_nimbus'
+                    || in_array($skin, ['glass_nimbus', 'header_glass_nimbus'], true)
+                    || ($props['_preset_slug'] ?? null) === 'header-glass-nimbus',
+            ],
+            [
+                'skin' => 'curved',
+                'error' => 'استفاده از پوسته «هدر منحنی» مستلزم اختصاص این دارایی در پنل ساس است.',
+                'matcher' => static fn (array $block, array $props, mixed $skin): bool => in_array($skin, ['curved', 'header_curved', 'header-curved'], true)
+                    || ($props['_preset_slug'] ?? null) === 'header-curved',
+            ],
+        ];
+        foreach ($restrictedSkins as $rule) {
+            if (!AssetAccessGate::isSkinAllowed($rule['skin'], $entitlements)) {
+                $currentCounts = $this->skinBlockCounts($current, $rule['matcher']);
+                foreach ($this->skinBlockCounts($incoming, $rule['matcher']) as $identity => $count) {
+                    if ($count > ($currentCounts[$identity] ?? 0)) {
+                        return response()->json([
+                            'success' => false,
+                            'error' => $rule['error'],
+                            'locked_skin' => $rule['skin'],
+                        ], 403);
+                    }
                 }
             }
         }
@@ -2402,8 +2419,11 @@ class ThemeDesignController extends Controller
         return null;
     }
 
-    /** @return array<string, int> Glass block identities and their occurrence counts. */
-    private function glassBlockCounts(array $tree): array
+    /**
+     * @param callable(array, array, mixed): bool $matcher
+     * @return array<string, int> Skin block identities and their occurrence counts.
+     */
+    private function skinBlockCounts(array $tree, callable $matcher): array
     {
         $counts = [];
         $looksLikeBlocks = static function (array $value): bool {
@@ -2416,17 +2436,14 @@ class ThemeDesignController extends Controller
 
             return false;
         };
-        $walk = function (array $nodes) use (&$walk, &$counts, $looksLikeBlocks): void {
+        $walk = function (array $nodes) use (&$walk, &$counts, $looksLikeBlocks, $matcher): void {
             foreach ($nodes as $block) {
                 if (!is_array($block)) {
                     continue;
                 }
                 $props = is_array($block['props'] ?? null) ? $block['props'] : [];
                 $skin = $props['header_skin'] ?? null;
-                $isGlass = ($block['type'] ?? null) === 'header_glass_nimbus'
-                    || in_array($skin, ['glass_nimbus', 'header_glass_nimbus'], true)
-                    || ($props['_preset_slug'] ?? null) === 'header-glass-nimbus';
-                if ($isGlass) {
+                if ($matcher($block, $props, $skin)) {
                     $id = is_string($block['id'] ?? null) && $block['id'] !== ''
                         ? 'id:'.$block['id']
                         : 'anonymous:'.hash('sha256', serialize($block));
