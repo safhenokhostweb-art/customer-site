@@ -10,6 +10,7 @@
     $footers = $catalog['footers'] ?? [];
     $sections = $catalog['sections'] ?? [];
     $motions = $catalog['motions'] ?? [];
+    $paidTemplates = $catalog['paid_templates'] ?? [];
 @endphp
 
 @section('content')
@@ -19,9 +20,15 @@
     filterStatus: '{{ $statusFilter ?? 'all' }}',
     showChangelogModal: false,
     selectedChangelog: null,
+    showPreviewModal: false,
+    selectedPreview: null,
     openChangelog(item) {
         this.selectedChangelog = item;
         this.showChangelogModal = true;
+    },
+    openPreview(item) {
+        this.selectedPreview = item;
+        this.showPreviewModal = true;
     }
 }">
 
@@ -97,6 +104,12 @@
                class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 {{ $activeTab === 'motions' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100' }}">
                 <span>موشن گرافیک‌ها</span>
                 <span class="text-xs px-2 py-0.5 rounded-full {{ $activeTab === 'motions' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600' }}">{{ count($motions) }}</span>
+            </a>
+
+            <a href="{{ route('admin.canvas-marketplace.index', ['tab' => 'paid-templates', 'type' => $typeFilter, 'status' => $statusFilter]) }}"
+               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 {{ $activeTab === 'paid-templates' ? 'bg-purple-600 text-white shadow-sm' : 'text-purple-700 bg-purple-50 hover:bg-purple-100' }}">
+                <span>قالب‌های پولی</span>
+                <span class="text-xs px-2 py-0.5 rounded-full {{ $activeTab === 'paid-templates' ? 'bg-purple-700 text-purple-100' : 'bg-purple-100 text-purple-700' }}">{{ count($paidTemplates) }}</span>
             </a>
         </div>
 
@@ -588,6 +601,123 @@
             @endforelse
         </div>
     @endif
+
+    {{-- ===================================================================== --}}
+    {{-- TAB 7: PAID TEMPLATES CATALOG (BAND 5) --}}
+    {{-- ===================================================================== --}}
+    @if($activeTab === 'paid-templates')
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            @forelse($paidTemplates as $item)
+                @php
+                    $effectivePrice = (int) ($item['effective_price'] ?? ($item['discount_price'] ?? ($item['price'] ?? 0)));
+                    $isGranted = !empty($item['is_granted']);
+                @endphp
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col justify-between hover:border-purple-200 transition">
+                    <div>
+                        <div class="relative aspect-video bg-slate-100 overflow-hidden">
+                            @if(!empty($item['preview_image']))
+                                <img src="{{ $item['preview_image'] }}" alt="{{ $item['title'] }}" class="w-full h-full object-cover">
+                            @else
+                                <div class="w-full h-full flex items-center justify-center bg-linear-to-br from-purple-50 to-indigo-50 text-purple-300 text-xs">
+                                    بدون تصویر پیش‌نمایش
+                                </div>
+                            @endif
+                            <span class="absolute top-2 right-2 text-[11px] px-2.5 py-0.5 rounded-full bg-white/95 text-gray-700 font-semibold shadow-xs">
+                                {{ $item['category_label'] ?? ($item['type_label'] ?? 'قالب پولی') }}
+                            </span>
+                            <button type="button" @click="openPreview({{ json_encode($item) }})"
+                                    class="absolute bottom-2 left-2 text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white font-medium transition cursor-pointer">
+                                مشاهده پیش‌نمایش
+                            </button>
+                        </div>
+
+                        <div class="p-5 space-y-2.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <h3 class="font-bold text-gray-900 text-base">{{ $item['title'] }}</h3>
+                                    <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $item['slug'] }}</div>
+                                </div>
+                                <span class="text-xs px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-bold shrink-0">
+                                    {{ number_format($effectivePrice) }} تومان
+                                </span>
+                            </div>
+                            @if(!empty($item['description']))
+                                <p class="text-xs text-gray-500 leading-5 line-clamp-2">{{ $item['description'] }}</p>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div class="p-5 pt-3 border-t border-gray-100 space-y-2">
+                        @if($isGranted)
+                            <div class="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 font-medium w-full justify-center">
+                                <x-core-ui::icon name="check" class="w-4 h-4 text-emerald-600" />
+                                <span>فعال روی سایت شما</span>
+                            </div>
+                            <form method="POST" action="{{ route('admin.canvas-marketplace.apply-template') }}">
+                                @csrf
+                                <input type="hidden" name="asset_kind" value="{{ $item['kind'] }}">
+                                <input type="hidden" name="asset_key" value="{{ $item['slug'] }}">
+                                <button type="submit" class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm">
+                                    اعمال / استفاده از قالب در Canvas
+                                </button>
+                            </form>
+                        @else
+                            <form method="POST" action="{{ route('admin.canvas-marketplace.purchase') }}">
+                                @csrf
+                                <input type="hidden" name="asset_kind" value="{{ $item['kind'] }}">
+                                <input type="hidden" name="asset_key" value="{{ $item['slug'] }}">
+                                <button type="submit" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center justify-center gap-1.5">
+                                    <x-core-ui::icon name="shopping-cart" class="w-4 h-4" />
+                                    <span>خرید / درخواست فعال‌سازی</span>
+                                </button>
+                            </form>
+                            <button type="button" disabled aria-disabled="true"
+                                    title="تا پیش از خرید یا ثبت لایسنس فعال، امکان اعمال این قالب وجود ندارد"
+                                    class="w-full py-2 bg-gray-100 text-gray-400 border border-gray-200 rounded-xl text-xs font-semibold cursor-not-allowed flex items-center justify-center gap-1.5">
+                                <span>🔒</span>
+                                <span>اعمال / استفاده از قالب (قفل — نیازمند خرید)</span>
+                            </button>
+                        @endif
+                    </div>
+                </div>
+            @empty
+                <div class="col-span-full py-12 text-center bg-white rounded-2xl border border-gray-100">
+                    <p class="text-sm text-gray-400">در حال حاضر قالب پولی با فیلترهای انتخابی ثبت نشده است.</p>
+                </div>
+            @endforelse
+        </div>
+    @endif
+
+    {{-- Template Preview Modal --}}
+    <div x-show="showPreviewModal" x-cloak
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+         @keydown.escape.window="showPreviewModal = false">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-gray-100 space-y-4" @click.outside="showPreviewModal = false">
+            <div class="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div>
+                    <h3 class="text-base font-bold text-gray-900" x-text="selectedPreview?.title"></h3>
+                    <p class="text-xs text-gray-500 mt-0.5" x-text="selectedPreview?.category_label"></p>
+                </div>
+                <button type="button" @click="showPreviewModal = false" class="text-gray-400 hover:text-gray-600 text-lg leading-none cursor-pointer">✕</button>
+            </div>
+            <div class="rounded-xl overflow-hidden bg-slate-100 border border-gray-200 aspect-video flex items-center justify-center">
+                <template x-if="selectedPreview?.preview_image">
+                    <img :src="selectedPreview.preview_image" :alt="selectedPreview?.title" class="w-full h-full object-cover">
+                </template>
+                <template x-if="!selectedPreview?.preview_image">
+                    <span class="text-xs text-gray-400">تصویر پیش‌نمایش برای این قالب ثبت نشده است.</span>
+                </template>
+            </div>
+            <p class="text-xs text-gray-600 leading-6" x-text="selectedPreview?.description || 'توضیحی ثبت نشده است.'"></p>
+            <div class="flex items-center justify-between pt-2 border-t border-gray-100">
+                <span class="text-sm font-bold text-purple-700" x-text="(selectedPreview?.effective_price ?? selectedPreview?.price ?? 0).toLocaleString() + ' تومان'"></span>
+                <button type="button" @click="showPreviewModal = false"
+                        class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl transition cursor-pointer">
+                    بستن
+                </button>
+            </div>
+        </div>
+    </div>
 
     {{-- Changelog History Modal --}}
     <div x-show="showChangelogModal" x-cloak

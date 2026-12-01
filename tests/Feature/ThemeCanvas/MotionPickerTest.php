@@ -66,45 +66,34 @@ class MotionPickerTest extends TestCase
         ]);
     }
 
-    public function test_a_revoked_motion_disappears_on_the_very_next_picker_fetch_and_the_manifest_cache_is_forgotten(): void
+    public function test_customer_cannot_revoke_motion_grant_from_canvas_endpoint_or_ui(): void
     {
         $asset = [
             'asset_id' => 'hero-motion', 'published_version' => 1, 'checksum' => str_repeat('c', 64),
             'asset_type' => 'svg', 'optimized_reference' => '/motion/hero-motion/v1/a.svg',
         ];
         Http::fake([
-            'platform.example/api/motion-runtime/manifest*' => Http::sequence()
-                ->push(['available' => true, 'schema_version' => '1.0', 'site_reference' => 'site-1', 'manifest_checksum' => str_repeat('d', 64), 'assets' => [$asset], 'locked_assets' => []], 200)
-                ->push(['available' => true, 'schema_version' => '1.0', 'site_reference' => 'site-1', 'manifest_checksum' => str_repeat('e', 64), 'assets' => [], 'locked_assets' => []], 200),
-            'platform.example/api/motion-runtime/grants/*' => Http::response(['success' => true, 'message' => 'revoked'], 200),
+            'platform.example/api/motion-runtime/manifest*' => Http::response([
+                'available' => true, 'schema_version' => '1.0', 'site_reference' => 'site-1',
+                'manifest_checksum' => str_repeat('d', 64), 'assets' => [$asset], 'locked_assets' => [],
+            ], 200),
         ]);
 
         $this->actingAs($this->admin())->getJson(route('admin.theme-design.canvas-motion-assets'))
             ->assertOk()
             ->assertJsonCount(1, 'assets');
         Cache::put('motion.runtime.manifest', ['stale' => true], 60);
-        $this->assertTrue(Cache::has('motion.runtime.manifest'));
 
         $this->actingAs($this->admin())
             ->deleteJson(route('admin.theme-design.canvas-motion-revoke', ['assetId' => 'hero-motion']))
-            ->assertOk()
-            ->assertJsonPath('success', true);
-        $this->assertFalse(Cache::has('motion.runtime.manifest'));
+            ->assertStatus(403)
+            ->assertJsonPath('success', false);
+        $this->assertTrue(Cache::has('motion.runtime.manifest'));
 
         $this->actingAs($this->admin())->getJson(route('admin.theme-design.canvas-motion-assets'))
             ->assertOk()
-            ->assertJsonCount(0, 'assets');
-        Http::assertSentCount(3);
-    }
-
-    public function test_the_picker_rejects_a_motion_when_the_platform_refuses_revocation(): void
-    {
-        Http::fake(['platform.example/api/motion-runtime/grants/*' => Http::response(['success' => false, 'message' => 'no grant'], 422)]);
-
-        $this->actingAs($this->admin())
-            ->deleteJson(route('admin.theme-design.canvas-motion-revoke', ['assetId' => 'hero-motion']))
-            ->assertStatus(422)
-            ->assertJsonPath('success', false);
+            ->assertJsonCount(1, 'assets');
+        Http::assertSentCount(2);
     }
 
     // ── 2026-11-06: why a placed motion shows nothing ───────────────────
@@ -284,6 +273,9 @@ class MotionPickerTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('انتخاب موشن گرافیک', false);
+        $response->assertDontSee('tb-motion-revoke', false);
+        $response->assertDontSee('revokeMotionGrant', false);
+        $response->assertDontSee('لغو دسترسی این سایت', false);
     }
 
     // ── #12 non-motion blocks / pages remain entirely unaffected ────────

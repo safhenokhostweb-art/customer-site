@@ -256,6 +256,82 @@
     </div>
   @endif
 
+  {{-- Paid Canvas Templates Catalog (Band 5) --}}
+  @php $paidTemplatesList = $paidTemplates ?? []; @endphp
+  @if(count($paidTemplatesList) > 0)
+    <div class="bg-white rounded-2xl border border-purple-100 shadow-sm p-6 space-y-4">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h2 class="text-lg font-bold text-gray-900">کاتالوگ قالب‌ها و سکشن‌های پولی Canvas</h2>
+          <p class="text-xs text-gray-500 mt-0.5">پیش‌نمایش قالب‌های پولی را مشاهده کنید؛ اعمال قالب تنها پس از خرید و فعال‌سازی لایسنس امکان‌پذیر است.</p>
+        </div>
+        <a href="{{ route('admin.canvas-marketplace.index', ['tab' => 'paid-templates']) }}"
+           class="text-xs font-semibold text-purple-700 hover:text-purple-900 bg-purple-50 px-3 py-1.5 rounded-lg">
+          مشاهده کامل در مارکت‌پلیس Canvas ←
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        @foreach($paidTemplatesList as $pt)
+          @php
+            $ptPrice = (int) ($pt['effective_price'] ?? ($pt['discount_price'] ?? ($pt['price'] ?? 0)));
+            $ptGranted = !empty($pt['is_granted']);
+          @endphp
+          <div class="rounded-xl border border-gray-200 overflow-hidden flex flex-col justify-between bg-white hover:shadow-md transition">
+            <div>
+              <div class="relative h-40 bg-slate-100 overflow-hidden">
+                @if(!empty($pt['preview_image']))
+                  <img src="{{ $pt['preview_image'] }}" alt="{{ $pt['title'] }}" class="w-full h-full object-cover">
+                @else
+                  <div class="w-full h-full flex items-center justify-center bg-linear-to-br from-purple-50 to-indigo-50 text-purple-300 text-xs">
+                    پیش‌نمایش قالب پولی
+                  </div>
+                @endif
+                <span class="absolute top-2 right-2 bg-white/95 text-gray-700 text-[11px] px-2 py-0.5 rounded-full font-semibold">
+                  {{ $pt['category_label'] ?? ($pt['type_label'] ?? 'قالب پولی') }}
+                </span>
+              </div>
+              <div class="p-4 space-y-1.5">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="font-bold text-gray-900 text-sm">{{ $pt['title'] }}</h3>
+                  <span class="text-xs font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full shrink-0">{{ number_format($ptPrice) }} تومان</span>
+                </div>
+                @if(!empty($pt['description']))
+                  <p class="text-xs text-gray-500 line-clamp-2 leading-5">{{ $pt['description'] }}</p>
+                @endif
+              </div>
+            </div>
+            <div class="p-4 pt-3 border-t border-gray-100 space-y-2">
+              @if($ptGranted)
+                <form method="POST" action="{{ route('admin.canvas-marketplace.apply-template') }}">
+                  @csrf
+                  <input type="hidden" name="asset_kind" value="{{ $pt['kind'] }}">
+                  <input type="hidden" name="asset_key" value="{{ $pt['slug'] }}">
+                  <button type="submit" class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition">
+                    اعمال / استفاده از قالب
+                  </button>
+                </form>
+              @else
+                <form method="POST" action="{{ route('admin.canvas-marketplace.purchase') }}">
+                  @csrf
+                  <input type="hidden" name="asset_kind" value="{{ $pt['kind'] }}">
+                  <input type="hidden" name="asset_key" value="{{ $pt['slug'] }}">
+                  <button type="submit" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition">
+                    خرید / درخواست فعال‌سازی
+                  </button>
+                </form>
+                <button type="button" disabled aria-disabled="true"
+                        class="w-full py-2 bg-gray-100 text-gray-400 border border-gray-200 text-xs font-semibold rounded-lg cursor-not-allowed">
+                  🔒 اعمال / استفاده از قالب (نیازمند خرید)
+                </button>
+              @endif
+            </div>
+          </div>
+        @endforeach
+      </div>
+    </div>
+  @endif
+
 </div>
 
 @push('scripts')

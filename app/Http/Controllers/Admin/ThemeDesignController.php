@@ -1475,28 +1475,15 @@ class ThemeDesignController extends Controller
     /**
      * DELETE theme-design/canvas/motion-assets/{assetId}
      *
-     * ADR-091: the canvas widget's revoke action. The platform deletes the
-     * canonical grant, busts its cache and the local manifest cache is
-     * forgotten immediately, so the next fetch can no longer see the asset.
+     * Customer-side revocation of granted motion assets is strictly forbidden:
+     * site asset grants are managed exclusively from the SaaS admin panel.
      */
-    public function canvasRevokeMotionGrant(string $assetId, \App\Services\MotionGraphics\MotionRuntimeCache $cache): JsonResponse
+    public function canvasRevokeMotionGrant(string $assetId): JsonResponse
     {
-        $result = app(\App\Services\PlatformApiService::class)->revokeMotionGrant($assetId);
-
-        if (! ($result['success'] ?? false)) {
-            return response()->json([
-                'success' => false,
-                'message' => $result['message'] ?? 'لغو دسترسی موشن از سوی پلتفرم پذیرفته نشد.',
-            ], 422);
-        }
-
-        $cache->forget();
-
         return response()->json([
-            'success' => true,
-            'message' => $result['message'] ?? 'دسترسی موشن لغو شد.',
-            'assets' => [],
-        ]);
+            'success' => false,
+            'message' => 'لغو دسترسی موشن گرافیک از سمت سایت مشتری مجاز نیست و منحصراً در اختیار مدیریت پلتفرم SaaS است.',
+        ], 403);
     }
 
     /**
@@ -2233,9 +2220,15 @@ class ThemeDesignController extends Controller
             \Illuminate\Support\Facades\Log::warning('Remote template merge failed: ' . $e->getMessage());
         }
 
-        // ADR-087: library cards the platform has not provisioned for this
-        // site are dropped (another vertical's kit) or badged as locked.
-        return response()->json(['templates' => AssetAccessGate::annotateTemplateCards($templates, $entitlements)]);
+        // Band 4 + ADR-087: never display locked ("قفل است") cards in Canvas
+        // template picker; ungranted templates remain completely hidden until
+        // explicitly granted from the SaaS admin panel.
+        $cards = array_values(array_filter(
+            AssetAccessGate::annotateTemplateCards($templates, $entitlements),
+            fn (array $card): bool => empty($card['access']['locked']),
+        ));
+
+        return response()->json(['templates' => $cards]);
     }
 
     public function canvasSaveAsTemplate(Request $request): JsonResponse

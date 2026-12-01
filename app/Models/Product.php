@@ -20,7 +20,22 @@ class Product extends Model
     protected static function booted(): void
     {
         static::saving(function (Product $product): void {
+            if (! isset($product->status) || trim((string) $product->status) === '') {
+                $product->status = self::STATUS_PUBLISHED;
+            }
             $product->is_active = $product->status === self::STATUS_PUBLISHED;
+
+            // MySQL strict-mode guard: NOT NULL columns must never receive null
+            // when an empty string is converted to null by middleware.
+            $product->price = $product->price !== null && $product->price !== '' ? $product->price : 0;
+            $product->stock = $product->stock !== null && $product->stock !== '' ? max(0, (int) $product->stock) : 0;
+            $product->order = $product->order !== null && $product->order !== '' ? max(0, (int) $product->order) : 0;
+            $product->min_order_qty = max(1, (int) ($product->min_order_qty ?? 1));
+            $product->views_count = $product->views_count !== null ? max(0, (int) $product->views_count) : 0;
+            $product->is_new = (bool) $product->is_new;
+            $product->early_access = (bool) $product->early_access;
+            $product->allow_backorder = (bool) $product->allow_backorder;
+            $product->is_bundle = (bool) $product->is_bundle;
 
             // Defensive guard: never persist an empty slug. `products.slug` is
             // NOT NULL UNIQUE without a default, so an empty value raises

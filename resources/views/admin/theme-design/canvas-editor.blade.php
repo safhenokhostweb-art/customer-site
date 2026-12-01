@@ -2412,8 +2412,6 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                             <div class="min-w-0 flex-1">
                                 <p class="text-sm font-semibold text-slate-800 truncate" x-text="asset.name || asset.asset_id"></p>
                                 <p class="text-xs text-slate-400 truncate" x-text="(asset.category ? asset.category + ' · ' : '') + (asset.type || '')"></p>
-                                <button type="button" @click.stop="revokeMotionGrant(asset)" data-testid="tb-motion-revoke"
-                                    class="mt-1 text-[10px] font-semibold text-rose-600 hover:text-rose-700">لغو دسترسی این سایت</button>
                             </div>
                         </div>
                     </template>
@@ -2517,7 +2515,6 @@ const ROUTES = {
     mediaUpload:  '{{ route('admin.theme-design.media-upload') }}',
     mediaDestroy: '{{ route('admin.theme-design.media-destroy') }}',
     motionAssets: '{{ route('admin.theme-design.canvas-motion-assets') }}',
-    motionRevoke: '{{ route('admin.theme-design.canvas-motion-revoke', ['assetId' => ':asset']) }}',
     bindingEntities: '{{ route('admin.theme-design.canvas-binding-entities', ['source' => ':source']) }}',
     // TASK 3/3 Phase 6.5C (BLD-28) — reuses the SAME bounded, already-proven
     // search endpoint Menu's own "add existing Page" picker uses
@@ -4501,26 +4498,6 @@ function canvasEditor() {
             this.motionModal.open     = true;
             if (!this.motionModal.loaded) this.fetchMotionAssets();
         },
-
-        async revokeMotionGrant(asset) {
-        if (!asset?.asset_id || !confirm('دسترسی این سایت به این موشن لغو شود؟')) return;
-        try {
-            const res = await fetch(ROUTES.motionRevoke.replace(':asset', encodeURIComponent(asset.asset_id)), {
-                method: 'DELETE',
-                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
-            });
-            const json = await res.json().catch(() => ({}));
-            if (!res.ok || !json.success) {
-                showToast(json.message || 'لغو دسترسی ناموفق بود.', 'error');
-                return;
-            }
-            this.motionModal.assets = this.motionModal.assets.filter(a => a.asset_id !== asset.asset_id);
-            if (this.motionModal.selected === asset.asset_id) this.motionModal.selected = null;
-            showToast(json.message || 'دسترسی موشن لغو شد.');
-        } catch (_) {
-            showToast('لغو دسترسی ناموفق بود.', 'error');
-        }
-    },
 
     async fetchMotionAssets() {
             this.motionModal.loading = true;

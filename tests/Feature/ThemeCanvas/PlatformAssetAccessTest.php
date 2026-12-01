@@ -95,7 +95,7 @@ class PlatformAssetAccessTest extends TestCase
         }
     }
 
-    public function test_a_site_that_never_synced_holds_public_assets_only(): void
+    public function test_a_site_that_never_synced_holds_only_public_unlocked_assets(): void
     {
         $this->platformAnswers(null, 503);
 
@@ -103,24 +103,44 @@ class PlatformAssetAccessTest extends TestCase
 
         $this->assertNotContains('lib:solar-header', $ids);
         $this->assertNotContains('lib:solar-page-home', $ids);
-        $this->assertContains('lib:header-glass', $ids);
+        $this->assertNotContains('lib:header-glass', $ids);
         $this->actingAs($this->admin)->postJson(route('admin.theme-design.canvas.insert-template'), ['template_id' => 'lib:solar-header'])
             ->assertStatus(403)->assertJsonPath('success', false);
         $this->actingAs($this->admin)->postJson(route('admin.theme-design.canvas.insert-template'), ['template_id' => 'lib:header-glass'])
-            ->assertOk();
+            ->assertStatus(403)->assertJsonPath('success', false);
     }
 
-    public function test_inside_the_vertical_without_the_kit_the_header_is_a_locked_purchase_teaser(): void
+    public function test_locked_templates_never_appear_in_canvas_picker_even_inside_vertical_or_teaser_policy(): void
     {
-        $this->platformAnswers($this->payload('solar_energy'));
+        $payload = $this->payload('solar_energy');
+        $payload['policies'] = [
+            'template:auth-solar-industrial' => [
+                'is_public' => false,
+                'locked_display' => 'teaser',
+                'vertical' => null,
+                'entitlement_keys' => [],
+            ],
+            'template:solar-header' => [
+                'is_public' => false,
+                'locked_display' => 'teaser',
+                'vertical' => 'solar_energy',
+                'entitlement_keys' => ['solar_industry_kit'],
+            ],
+        ];
+        $this->platformAnswers($payload);
         $this->actingAs($this->admin)->get(route('admin.theme-design.canvas-edit'))->assertOk();
 
-        $cards = collect($this->actingAs($this->admin)->getJson(route('admin.theme-design.canvas.templates') . '?type=header')->json('templates'))->keyBy('id');
+        $allCards = collect($this->actingAs($this->admin)->getJson(route('admin.theme-design.canvas.templates'))->assertOk()->json('templates'))->keyBy('id');
+        $this->assertArrayNotHasKey('lib:auth-solar-industrial', $allCards->all());
+        $this->assertArrayNotHasKey('lib:solar-header', $allCards->all());
 
-        $this->assertTrue($cards['lib:solar-header']['access']['locked']);
-        $this->assertSame('نیازمند خرید', $cards['lib:solar-header']['access']['badge']);
+        $headerCards = collect($this->actingAs($this->admin)->getJson(route('admin.theme-design.canvas.templates') . '?type=header')->assertOk()->json('templates'))->keyBy('id');
+        $this->assertArrayNotHasKey('lib:solar-header', $headerCards->all());
+
         $this->actingAs($this->admin)->postJson(route('admin.theme-design.canvas.insert-template'), ['template_id' => 'lib:solar-header'])
-            ->assertStatus(403)->assertJsonPath('access.badge', 'نیازمند خرید');
+            ->assertStatus(403)->assertJsonPath('success', false);
+        $this->actingAs($this->admin)->postJson(route('admin.theme-design.canvas.insert-template'), ['template_id' => 'lib:auth-solar-industrial'])
+            ->assertStatus(403)->assertJsonPath('success', false);
     }
 
     public function test_a_grant_unlocks_only_the_granted_template_and_a_revoke_relocks_it_on_the_next_open(): void

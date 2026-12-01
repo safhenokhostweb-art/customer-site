@@ -25,6 +25,7 @@ class ThemeMarketplaceController extends Controller
         if (!$this->platform->isConfigured()) {
             return view('admin.theme-marketplace.index', [
                 'themes' => [],
+                'paidTemplates' => [],
                 'error'  => 'اتصال به پلتفرم پیکربندی نشده است.',
             ]);
         }
@@ -33,14 +34,24 @@ class ThemeMarketplaceController extends Controller
         // tenant-local TTL cache cannot be invalidated transactionally by
         // that write. Fetch the small catalog live to make a newly assigned
         // Theme visible immediately and avoid stale cross-system state.
-        $themes    = $this->platform->marketplaceThemes();
+        $themes        = $this->platform->marketplaceThemes();
+        $paidTemplates = $this->platform->paidTemplatesCatalog();
+        $entitlements  = app(\App\Services\AssetProvisioning\AssetEntitlementClient::class)->current();
+        foreach ($paidTemplates as &$pt) {
+            $kind = (string) ($pt['kind'] ?? 'section');
+            $slug = (string) ($pt['slug'] ?? '');
+            $pt['is_granted'] = !empty($pt['is_granted'])
+                || $entitlements->hasGrant($kind . ':' . $slug)
+                || $entitlements->hasGrant('template:' . $slug);
+        }
+        unset($pt);
         $purchased = session('purchased_theme', false);
         $failed    = $request->query('failed', false);
         $msg       = $request->query('msg', '');
 
         session()->forget('purchased_theme');
 
-        return view('admin.theme-marketplace.index', compact('themes', 'purchased', 'failed', 'msg'));
+        return view('admin.theme-marketplace.index', compact('themes', 'paidTemplates', 'purchased', 'failed', 'msg'));
     }
 
     public function show(Request $request, int $themeId)

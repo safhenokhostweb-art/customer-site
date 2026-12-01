@@ -33,6 +33,12 @@ class PlatformApiService
         return $resp->ok() ? ($resp->json('catalog') ?? []) : [];
     }
 
+    public function paidTemplatesCatalog(): array
+    {
+        $resp = $this->tenantGet('/api/canvas-marketplace/paid-templates');
+        return $resp->ok() ? ($resp->json('templates') ?? []) : [];
+    }
+
     public function canvasMarketplaceClaim(string $kind, string $key): array
     {
         $resp = $this->tenantPost('/api/canvas-marketplace/claim', [
@@ -48,12 +54,6 @@ class PlatformApiService
             'asset_kind' => $kind,
             'asset_key' => $key,
         ] + $data);
-        return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
-    }
-
-    public function revokeMotionGrant(string $assetId): array
-    {
-        $resp = $this->tenantDelete('/api/motion-runtime/grants/' . rawurlencode($assetId));
         return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
     }
 

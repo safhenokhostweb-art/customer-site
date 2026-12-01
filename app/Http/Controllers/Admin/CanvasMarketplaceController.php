@@ -36,8 +36,10 @@ class CanvasMarketplaceController extends Controller
         if (empty($platformUrl)) {
             return view('admin.canvas-marketplace.index', [
                 'error' => 'اتصال به پلتفرم ابری SaaS پیکربندی نشده است.',
-                'catalog' => ['buttons' => [], 'icons' => [], 'headers' => [], 'footers' => [], 'sections' => [], 'motions' => []],
+                'catalog' => ['buttons' => [], 'icons' => [], 'headers' => [], 'footers' => [], 'sections' => [], 'motions' => [], 'paid_templates' => []],
                 'activeTab' => 'buttons',
+                'typeFilter' => 'all',
+                'statusFilter' => 'all',
             ]);
         }
 
@@ -46,19 +48,27 @@ class CanvasMarketplaceController extends Controller
         $statusFilter = $request->query('status', 'all'); // all, owned, unowned
 
         $catalog = $this->platform->canvasMarketplaceAssets();
+        if (empty($catalog['paid_templates'])) {
+            $catalog['paid_templates'] = $this->platform->paidTemplatesCatalog();
+        }
         $siteEntitlements = $this->entitlements->current();
 
         // Harmonize entitlement status across catalog
-        foreach (['buttons', 'icons', 'headers', 'footers', 'sections', 'motions'] as $group) {
+        foreach (['buttons', 'icons', 'headers', 'footers', 'sections', 'motions', 'paid_templates'] as $group) {
             if (!isset($catalog[$group]) || !is_array($catalog[$group])) {
                 $catalog[$group] = [];
                 continue;
             }
 
             foreach ($catalog[$group] as &$item) {
-                $ref = ($item['kind'] ?? '') . ':' . ($item['slug'] ?? '');
+                $kind = (string) ($item['kind'] ?? '');
+                $slug = (string) ($item['slug'] ?? '');
+                $ref = $kind . ':' . $slug;
+                $tplRef = AssetRef::KIND_TEMPLATE . ':' . $slug;
                 // An asset is granted if platform reported it or site already holds local grant
-                $isGranted = !empty($item['is_granted']) || $siteEntitlements->hasGrant($ref);
+                $isGranted = !empty($item['is_granted'])
+                    || $siteEntitlements->hasGrant($ref)
+                    || (in_array($kind, [AssetRef::KIND_HEADER, AssetRef::KIND_FOOTER, AssetRef::KIND_SECTION], true) && $siteEntitlements->hasGrant($tplRef));
                 $item['is_granted'] = $isGranted;
             }
             unset($item);
@@ -104,6 +114,9 @@ class CanvasMarketplaceController extends Controller
                 AssetRef::KIND_BUTTON_PACK => 'buttons',
                 AssetRef::KIND_ICON_PACK => 'icons',
                 AssetRef::KIND_HEADER => 'headers',
+                AssetRef::KIND_FOOTER => 'footers',
+                AssetRef::KIND_SECTION => 'sections',
+                AssetRef::KIND_TEMPLATE => 'paid-templates',
                 AssetRef::KIND_MOTION => 'motions',
                 default => 'buttons',
             };
@@ -130,6 +143,9 @@ class CanvasMarketplaceController extends Controller
             AssetRef::KIND_BUTTON_PACK => 'buttons',
             AssetRef::KIND_ICON_PACK => 'icons',
             AssetRef::KIND_HEADER => 'headers',
+            AssetRef::KIND_FOOTER => 'footers',
+            AssetRef::KIND_SECTION => 'sections',
+            AssetRef::KIND_TEMPLATE => 'paid-templates',
             AssetRef::KIND_MOTION => 'motions',
             default => 'buttons',
         };
@@ -156,5 +172,41 @@ class CanvasMarketplaceController extends Controller
 
         return redirect()->back()
             ->with('error', $result['message'] ?? ($result['error'] ?? 'خطا در انجام خرید دارایی.'));
+    }
+
+    /**
+     * Band 5: Backend enforcement for applying/using a paid template from marketplace.
+     * Strictly blocks any ungranted template with HTTP 403.
+     */
+    public function applyTemplate(Request $request)
+    {
+        $data = $request->validate([
+            'asset_kind' => 'required|string|in:header,footer,section,template',
+            'asset_key' => 'required|string|max:120',
+        ]);
+
+        $kind = $data['asset_kind'];
+        $key = $data['asset_key'];
+        $entitlements = $this->entitlements->current(true);
+
+        $hasGrant = $entitlements->hasGrant(AssetRef::make($kind, $key))
+            || $entitlements->hasGrant(AssetRef::make(AssetRef::KIND_TEMPLATE, $key));
+
+        if (! $hasGrant) {
+            $message = 'این قالب پولی هنوز خریداری یا برای سایت شما فعال نشده است و امکان اعمال آن وجود ندارد.';
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $message], 403);
+            }
+
+            return response($message, 403);
+        }
+
+        $redirectUrl = route('admin.theme-design.canvas-edit');
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'redirect_url' => $redirectUrl]);
+        }
+
+        return redirect($redirectUrl)
+            ->with('success', 'قالب در ویرایشگر Canvas آماده اعمال و استفاده است.');
     }
 }

@@ -324,4 +324,63 @@ class ProductStoreTest extends TestCase
         $fb = SlugHelper::ensureUnique('', 'products', 'slug');
         $this->assertStringStartsWith('item-', $fb);
     }
+
+    public function test_empty_browser_form_inputs_for_stock_order_and_optional_numbers_never_insert_null_into_not_null_columns(): void
+    {
+        $this->withoutMiddleware(VerifyCsrfToken::class);
+        $admin = $this->makeAdmin();
+
+        $response = $this->actingAs($admin)->post(route('admin.products.store'), [
+            'title'                   => 'پلن طراحی سایت نقره ای',
+            'slug'                    => '',
+            'status'                  => 'published',
+            'category_id'             => '',
+            'price'                   => '5000000',
+            'sale_price'              => '',
+            'stock'                   => '',
+            'order'                   => '',
+            'min_order_qty'           => '',
+            'max_order_qty'           => '',
+            'low_stock_threshold'     => '',
+            'bundle_fixed_price'      => '',
+            'bundle_discount_percent' => '',
+            'specifications'          => [['key' => '', 'value' => '']],
+            'faq_items'               => [['q' => '', 'a' => '']],
+        ]);
+
+        $response->assertStatus(302);
+        $product = Product::query()->firstOrFail();
+
+        $this->assertSame(0, (int) $product->stock);
+        $this->assertNotNull($product->stock);
+        $this->assertSame(1, (int) $product->order);
+        $this->assertSame(1, (int) $product->min_order_qty);
+        $this->assertNull($product->category_id);
+        $this->assertNull($product->sale_price);
+        $this->assertNull($product->specifications);
+        $this->assertNull($product->faq);
+
+        // Update with cleared stock/order must also coalesce cleanly instead of writing NULL.
+        $this->actingAs($admin)->put(route('admin.products.update', $product), [
+            'title'  => 'پلن طراحی سایت نقره ای ویرایش‌شده',
+            'status' => 'published',
+            'price'  => '5000000',
+            'stock'  => '',
+            'order'  => '',
+        ])->assertStatus(302);
+
+        $product->refresh();
+        $this->assertSame(0, (int) $product->stock);
+        $this->assertSame(0, (int) $product->order);
+
+        // Model-level strict-mode guard even if a caller passes stock => null directly.
+        $direct = Product::query()->create([
+            'title' => 'محصول مستقیم بدون موجودی',
+            'price' => 1000,
+            'stock' => null,
+            'order' => null,
+        ]);
+        $this->assertSame(0, (int) $direct->stock);
+        $this->assertSame(0, (int) $direct->order);
+    }
 }

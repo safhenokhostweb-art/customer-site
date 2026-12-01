@@ -54,7 +54,7 @@ class ProductController extends Controller
             'slug'
         );
 
-        $data['order'] = Product::max('order') + 1;
+        $data['order'] = ((int) (Product::max('order') ?? 0)) + 1;
 
         $product = DB::transaction(function () use ($data, $request) {
             $p = Product::create($data);
@@ -329,7 +329,9 @@ class ProductController extends Controller
 
         $data = $request->validate($rules);
 
-        $data['price'] = CurrencyHelper::toStorageValue($data['price']);
+        $data['price'] = isset($data['price']) && $data['price'] !== '' && $data['price'] !== null
+            ? CurrencyHelper::toStorageValue($data['price'])
+            : 0;
         if (isset($data['sale_price']) && $data['sale_price'] !== '' && $data['sale_price'] !== null) {
             $data['sale_price'] = CurrencyHelper::toStorageValue($data['sale_price']);
         } else {
@@ -340,6 +342,16 @@ class ProductController extends Controller
         } else {
             $data['bundle_fixed_price'] = null;
         }
+        $data['bundle_discount_percent'] = isset($data['bundle_discount_percent']) && $data['bundle_discount_percent'] !== '' && $data['bundle_discount_percent'] !== null
+            ? (float) $data['bundle_discount_percent']
+            : null;
+        $data['stock'] = isset($data['stock']) && $data['stock'] !== '' && $data['stock'] !== null
+            ? max(0, (int) $data['stock'])
+            : 0;
+        $data['order'] = isset($data['order']) && $data['order'] !== '' && $data['order'] !== null
+            ? max(0, (int) $data['order'])
+            : 0;
+        $data['category_id'] = ! empty($data['category_id']) ? (int) $data['category_id'] : null;
         $data['is_new']       = $request->boolean('is_new');
         $data['early_access'] = $request->boolean('early_access');
         $data['allow_backorder'] = $request->boolean('allow_backorder');
