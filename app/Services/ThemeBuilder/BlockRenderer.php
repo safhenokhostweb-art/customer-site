@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use SaaSPlatform\ThemeRuntime\Attributes\HostOwnedOverride;
 use SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements;
+use SaaSPlatform\ThemeRuntime\Header\HeaderCustomCss;
 use SaaSPlatform\ThemeRuntime\Security\HtmlSanitizer;
 
 /**
@@ -1396,15 +1397,21 @@ class BlockRenderer extends \SaaSPlatform\ThemeRuntime\BlockRenderer
         // If custom padding/margin is set, use 'none' to avoid default padding class
         $padding = $hasCustomPadding ? 'none' : $this->spacingClass($props['padding'] ?? 'md');
 
-        $bg = $this->escapeAttr($props['background'] ?? 'transparent');
-        $bgColor = (!str_starts_with($bg, '#') && !preg_match('/^[a-z][a-z0-9-]*$/', $bg))
+        $rawBg = trim((string) ($props['background'] ?? 'transparent'));
+        $bg = $this->escapeAttr($rawBg !== '' ? $rawBg : 'transparent');
+        $isCssGradient = preg_match('/^(?:linear|radial|conic)-gradient\(/i', $rawBg) === 1
+            && !preg_match('/[;{}]|\b(?:expression|javascript)\b/i', $rawBg);
+        $bgColor = (!$isCssGradient && !str_starts_with($bg, '#') && !preg_match('/^[a-z][a-z0-9-]*$/', $bg))
             ? $this->cssColor($props['background'] ?? null, '') : '';
-        if ($bgColor !== '') {
+        if ($isCssGradient || $bgColor !== '') {
             $bg = 'transparent';
         }
         $bgImg = $this->escapeAttr($props['background_image'] ?? '');
         $useContainer = ($props['container'] ?? true);
         $inlineStyles = [];
+        if ($isCssGradient) {
+            $inlineStyles[] = 'background:' . $this->escapeAttr($rawBg);
+        }
         if ($bgImg) {
             $inlineStyles[] = "background-image: url({$bgImg})";
             $inlineStyles[] = "background-size: cover";
@@ -1450,10 +1457,14 @@ class BlockRenderer extends \SaaSPlatform\ThemeRuntime\BlockRenderer
             if (($layoutStyle['marginRight'] ?? '') !== '') $inlineStyles[] = 'margin-right:' . (int)$layoutStyle['marginRight'] . 'px';
         }
 
+        $rawDir = $props['direction'] ?? '';
+        $dir = in_array($rawDir, ['ltr', 'rtl'], true) ? $rawDir : '';
+        $dirAttr = $dir !== '' ? ' dir="' . $dir . '"' : '';
         $styleAttr = $inlineStyles ? ' style="' . implode(';', $inlineStyles) . '"' : '';
         $open = $useContainer ? '<div class="tb-container">' : '';
         $close = $useContainer ? '</div>' : '';
-        return "<section id=\"tb-{$id}\" class=\"{$class}\"{$styleAttr}><div class=\"tb-section-inner\">{$open}{$inner}{$close}</div></section>";
+        $customCssStyle = HeaderCustomCss::render('tb-' . $id, $props['custom_css'] ?? '');
+        return $customCssStyle . "<section id=\"tb-{$id}\" class=\"{$class}\"{$dirAttr}{$styleAttr}><div class=\"tb-section-inner\">{$open}{$inner}{$close}</div></section>";
     }
 
 }
