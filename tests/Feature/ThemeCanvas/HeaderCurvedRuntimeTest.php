@@ -310,4 +310,19 @@ class HeaderCurvedRuntimeTest extends TestCase
         $this->assertStringContainsString('overflow: hidden;', $css);
         $this->assertStringContainsString('[data-tb-curved-logo="off"]', $css);
     }
+
+    public function test_customer_block_registry_for_theme_filters_curved_skin_by_entitlements(): void
+    {
+        $none = SiteAssetEntitlements::none();
+        $granted = SiteAssetEntitlements::make(null, [], [HeaderSkinPolicy::CURVED_GRANT]);
+
+        $registryNone = \App\Services\ThemeCanvas\BlockRegistry::forTheme(null, [], $none);
+        $this->assertArrayNotHasKey('curved', $registryNone['nav_header']['schema']['header_skin']['options']);
+        $this->assertArrayNotHasKey('option_grants', $registryNone['nav_header']['schema']['header_skin']);
+        $this->assertArrayNotHasKey('curved_ribbon_bg', $registryNone['nav_header']['schema']);
+
+        $registryGranted = \App\Services\ThemeCanvas\BlockRegistry::forTheme(null, [], $granted);
+        $this->assertArrayHasKey('curved', $registryGranted['nav_header']['schema']['header_skin']['options']);
+        $this->assertArrayHasKey('curved_ribbon_bg', $registryGranted['nav_header']['schema']);
+    }
 }

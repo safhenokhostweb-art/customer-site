@@ -39,6 +39,19 @@ class PlatformApiService
         return $resp->ok() ? ($resp->json('templates') ?? []) : [];
     }
 
+    /**
+     * Phase 2 (Axis 2) — platform Canvas asset change feed.
+     *
+     * @param array{kind?: string, slug?: string, since_id?: int, limit?: int} $query
+     * @return array<int, array<string, mixed>>
+     */
+    public function canvasMarketplaceChanges(array $query = []): array
+    {
+        $resp = $this->tenantGet('/api/canvas-marketplace/changes', $query);
+
+        return $resp->ok() ? ($resp->json('changes') ?? []) : [];
+    }
+
     public function canvasMarketplaceClaim(string $kind, string $key): array
     {
         $resp = $this->tenantPost('/api/canvas-marketplace/claim', [

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\License;
 use App\Services\AssetProvisioning\AssetEntitlementClient;
+use App\Services\Canvas\CanvasAssetChangeSyncService;
 use App\Services\PlatformApiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ class CanvasMarketplaceController extends Controller
     public function __construct(
         protected PlatformApiService $platform,
         protected AssetEntitlementClient $entitlements,
+        protected CanvasAssetChangeSyncService $changes,
     ) {}
 
     public function index(Request $request): View
@@ -40,6 +42,8 @@ class CanvasMarketplaceController extends Controller
                 'activeTab' => 'buttons',
                 'typeFilter' => 'all',
                 'statusFilter' => 'all',
+                'changeFeed' => $this->changes->groupedByAsset(),
+                'recentChanges' => $this->changes->recent(30),
             ]);
         }
 
@@ -52,6 +56,38 @@ class CanvasMarketplaceController extends Controller
             $catalog['paid_templates'] = $this->platform->paidTemplatesCatalog();
         }
         $siteEntitlements = $this->entitlements->current();
+
+        // Phase 2 (Axis 2) — mirror the platform ledger locally first, then
+        // attach the local per-asset history to each item so the modal shows
+        // the freshest Persian sentences even if the feed call failed.
+        $this->changes->syncFromPlatform();
+        $this->changes->mirrorCatalog($catalog);
+        $changeFeed = $this->changes->groupedByAsset();
+
+        foreach (['buttons', 'icons', 'headers', 'footers', 'sections', 'motions', 'paid_templates'] as $group) {
+            if (!isset($catalog[$group]) || !is_array($catalog[$group])) {
+                continue;
+            }
+
+            foreach ($catalog[$group] as &$item) {
+                $ref = ($item['kind'] ?? '') . ':' . ($item['slug'] ?? '');
+                $local = $changeFeed[$ref] ?? collect();
+
+                $item['change_log'] = $local->map(fn ($log) => [
+                    'fingerprint'  => $log->fingerprint,
+                    'summary_fa'   => $log->summary_fa,
+                    'source'       => $log->source,
+                    'source_label' => $log->source_label,
+                    'version_from' => $log->version_from,
+                    'version_to'   => $log->version_to,
+                    'occurred_at'  => $log->occurred_at?->format('Y-m-d H:i'),
+                    'occurred_at_jalali' => \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i'),
+                ])->values()->all();
+
+                $item['last_change_at'] = $local->first()?->occurred_at?->format('Y-m-d H:i');
+            }
+            unset($item);
+        }
 
         // Harmonize entitlement status across catalog
         foreach (['buttons', 'icons', 'headers', 'footers', 'sections', 'motions', 'paid_templates'] as $group) {
@@ -90,6 +126,8 @@ class CanvasMarketplaceController extends Controller
             'typeFilter' => $typeFilter,
             'statusFilter' => $statusFilter,
             'error' => null,
+            'changeFeed' => $changeFeed,
+            'recentChanges' => $this->changes->recent(30),
         ]);
     }
 

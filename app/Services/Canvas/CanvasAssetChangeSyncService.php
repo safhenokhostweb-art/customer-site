@@ -1,0 +1,257 @@
+<?php
+
+namespace App\Services\Canvas;
+
+use App\Models\CanvasAssetChangeLog;
+use App\Services\PlatformApiService;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use SaaSPlatform\ThemeRuntime\Canvas\AssetChangeDiff;
+use SaaSPlatform\ThemeRuntime\Canvas\PersianChangeNarrator;
+
+/**
+ * Phase 2 (Axis 2) — the tenant-side Canvas asset change ledger.
+ *
+ * Two sources feed the same local table:
+ *  1. the platform (admin asset edits + theme updates), pulled from
+ *     `/api/canvas-marketplace/changes` and mirrored by `fingerprint`;
+ *  2. this site's own Canvas editor, recorded locally the moment a save
+ *     happens, so a site edit shows up in the changelog with no network
+ *     round-trip at all.
+ *
+ * Both paths use the shared theme-runtime diff engine + Persian narrator, so
+ * the sentences a customer reads are identical no matter where the change
+ * came from.
+ */
+class CanvasAssetChangeSyncService
+{
+    public function __construct(
+        private readonly PlatformApiService $platform,
+        private readonly AssetChangeDiff $differ,
+        private readonly PersianChangeNarrator $narrator,
+    ) {}
+
+    /**
+     * Pulls the platform feed into the local ledger. Never throws: a
+     * platform outage must not break the dashboard, and the previously
+     * mirrored rows stay readable.
+     */
+    public function syncFromPlatform(int $limit = 200): int
+    {
+        try {
+            if (!$this->platform->isConfigured()) {
+                return 0;
+            }
+
+            $rows = $this->platform->canvasMarketplaceChanges(['limit' => $limit]);
+            $written = 0;
+
+            foreach ($rows as $row) {
+                if ($this->upsertRemote($row)) {
+                    $written++;
+                }
+            }
+
+            return $written;
+        } catch (\Throwable $e) {
+            Log::warning('Canvas asset change sync failed: ' . $e->getMessage());
+
+            return 0;
+        }
+    }
+
+    /**
+     * Mirrors the per-item `change_log` and `versions_history` that already
+     * ship with the marketplace catalog. Acts as a fallback for the dedicated
+     * feed (older platform builds) and keeps `is_current` accurate.
+     *
+     * @param array<string, array<int, array<string, mixed>>> $catalog
+     */
+    public function mirrorCatalog(array $catalog): int
+    {
+        $written = 0;
+
+        foreach ($catalog as $group) {
+            if (!is_array($group)) {
+                continue;
+            }
+
+            foreach ($group as $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+
+                $kind = (string) ($item['kind'] ?? '');
+                $slug = (string) ($item['slug'] ?? '');
+                if ($kind === '' || $slug === '') {
+                    continue;
+                }
+
+                foreach (($item['change_log'] ?? []) as $row) {
+                    if (is_array($row) && $this->upsertRemote($row + ['asset_kind' => $kind, 'asset_slug' => $slug])) {
+                        $written++;
+                    }
+                }
+
+                foreach (($item['versions_history'] ?? []) as $version) {
+                    if (!is_array($version) || empty($version['version'])) {
+                        continue;
+                    }
+
+                    DB::table('canvas_asset_versions')->updateOrInsert(
+                        [
+                            'asset_kind' => $kind,
+                            'asset_slug' => $slug,
+                            'version'    => (string) $version['version'],
+                        ],
+                        [
+                            'changelog'   => $version['changelog'] ?? null,
+                            'is_current'  => (bool) ($version['is_current'] ?? false),
+                            'published_at' => $this->parseDate($version['published_at'] ?? null),
+                            'updated_at'  => now(),
+                        ]
+                    );
+                }
+            }
+        }
+
+        return $written;
+    }
+
+    /**
+     * Records a change made in this site's own Canvas editor.
+     *
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    public function recordSiteEdit(
+        string $kind,
+        string $slug,
+        string $title,
+        array $before,
+        array $after,
+        ?int $actorId = null,
+    ): ?CanvasAssetChangeLog {
+        $items = $this->differ->diff($before, $after);
+
+        if ($items === []) {
+            return null;
+        }
+
+        $sentences = $this->narrator->narrate($items, $kind, $title, $after);
+        $summary = $sentences === [] ? 'تغییر در ' . $title : implode('؛ ', $sentences);
+        $occurredAt = Carbon::now();
+
+        $fingerprint = sha1(implode('|', [
+            $kind,
+            $slug,
+            CanvasAssetChangeLog::SOURCE_SITE_EDITOR,
+            $occurredAt->format('Y-m-d H:i:s.u'),
+            json_encode($items, JSON_UNESCAPED_UNICODE),
+        ]));
+
+        return CanvasAssetChangeLog::create([
+            'asset_kind'  => $kind,
+            'asset_slug'  => $slug,
+            'source'      => CanvasAssetChangeLog::SOURCE_SITE_EDITOR,
+            'actor_id'    => $actorId,
+            'changes'     => $items,
+            'summary_fa'  => $summary,
+            'fingerprint' => $fingerprint,
+            'occurred_at' => $occurredAt,
+        ]);
+    }
+
+    /**
+     * Newest-first feed for the changelog modal and the dashboard widget.
+     */
+    public function recent(int $limit = 50): Collection
+    {
+        return CanvasAssetChangeLog::query()
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function forAsset(string $kind, string $slug, int $limit = 15): Collection
+    {
+        return CanvasAssetChangeLog::query()
+            ->forAsset($kind, $slug)
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * @return array<string, Collection> keyed by `kind:slug`
+     */
+    public function groupedByAsset(int $perAsset = 15): array
+    {
+        return CanvasAssetChangeLog::query()
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->limit(2000)
+            ->get()
+            ->groupBy(fn (CanvasAssetChangeLog $l) => $l->asset_kind . ':' . $l->asset_slug)
+            ->map(fn (Collection $rows) => $rows->take($perAsset)->values())
+            ->all();
+    }
+
+    public function lastChangeAt(): ?CarbonInterface
+    {
+        $value = CanvasAssetChangeLog::query()->max('occurred_at');
+
+        return $value ? Carbon::parse($value) : null;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function upsertRemote(array $row): bool
+    {
+        $fingerprint = (string) ($row['fingerprint'] ?? '');
+        $kind = (string) ($row['asset_kind'] ?? '');
+        $slug = (string) ($row['asset_slug'] ?? '');
+
+        if ($fingerprint === '' || $kind === '' || $slug === '') {
+            return false;
+        }
+
+        if (CanvasAssetChangeLog::query()->where('fingerprint', $fingerprint)->exists()) {
+            return false;
+        }
+
+        CanvasAssetChangeLog::create([
+            'asset_kind'   => $kind,
+            'asset_slug'   => $slug,
+            'version_from' => $row['version_from'] ?? null,
+            'version_to'   => $row['version_to'] ?? null,
+            'source'       => $row['source'] ?? CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+            'actor_id'     => null,
+            'changes'      => $row['changes'] ?? null,
+            'summary_fa'   => (string) ($row['summary_fa'] ?? 'تغییر ثبت شد.'),
+            'fingerprint'  => $fingerprint,
+            'occurred_at'  => $this->parseDate($row['occurred_at'] ?? null) ?? now(),
+        ]);
+
+        return true;
+    }
+
+    private function parseDate(mixed $value): ?Carbon
+    {
+        if (empty($value)) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value);
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+}

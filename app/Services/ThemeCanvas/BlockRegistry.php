@@ -183,13 +183,17 @@ final class BlockRegistry
      * @return array<string, array<string, mixed>>
      */
     /**
-     * Filters blocks and their schema fields by theme scope.
+     * Filters blocks and their schema fields by theme scope and optional
+     * active site asset entitlements.
      *
      * @param list<string> $unlockedScopes
      * @return array<string, array<string, mixed>>
      */
-    public static function forTheme(?string $themeSlug = null, array $unlockedScopes = []): array
-    {
+    public static function forTheme(
+        ?string $themeSlug = null,
+        array $unlockedScopes = [],
+        ?\SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements $entitlements = null,
+    ): array {
         $all = self::all();
         $filtered = [];
 
@@ -209,17 +213,49 @@ final class BlockRegistry
             }
 
             if (isset($def['schema']) && is_array($def['schema'])) {
-                $def['schema'] = array_filter($def['schema'], function ($field) use ($themeSlug, $unlockedScopes) {
+                $schema = [];
+                foreach ($def['schema'] as $fieldKey => $field) {
                     if (!is_array($field)) {
-                        return true;
+                        $schema[$fieldKey] = $field;
+                        continue;
                     }
                     $fieldScope = $field['theme_scope'] ?? null;
-                    if ($fieldScope === null || $fieldScope === '') {
-                        return true;
+                    if ($fieldScope !== null && $fieldScope !== '') {
+                        $scopeAllowed = ($themeSlug !== null && $fieldScope === $themeSlug)
+                            || in_array($fieldScope, $unlockedScopes, true);
+                        if (!$scopeAllowed) {
+                            continue;
+                        }
                     }
-                    return ($themeSlug !== null && $fieldScope === $themeSlug)
-                        || in_array($fieldScope, $unlockedScopes, true);
-                });
+                    if ($entitlements !== null) {
+                        if (isset($field['required_grant'])
+                            && (!is_string($field['required_grant']) || !$entitlements->hasGrant($field['required_grant']))
+                        ) {
+                            continue;
+                        }
+                        if ($fieldKey === 'header_skin' || (isset($field['option_grants']) && is_array($field['option_grants']))) {
+                            $options = is_array($field['options'] ?? null) ? $field['options'] : [];
+                            $optionGrants = is_array($field['option_grants'] ?? null) ? $field['option_grants'] : [];
+                            if ($fieldKey === 'header_skin') {
+                                $field['options'] = \SaaSPlatform\ThemeRuntime\Header\HeaderSkinPolicy::filterHeaderSkinOptions($options, $optionGrants, $entitlements);
+                            } else {
+                                foreach ($optionGrants as $optKey => $optMeta) {
+                                    if (!is_array($optMeta)) {
+                                        continue;
+                                    }
+                                    $grant = $optMeta['required_grant'] ?? null;
+                                    if (is_string($grant) && $entitlements->hasGrant($grant)) {
+                                        $options[$optKey] = $optMeta['label'] ?? $optKey;
+                                    }
+                                }
+                                $field['options'] = $options;
+                            }
+                            unset($field['option_grants']);
+                        }
+                    }
+                    $schema[$fieldKey] = $field;
+                }
+                $def['schema'] = $schema;
             }
 
             $filtered[$type] = $def;
@@ -228,10 +264,13 @@ final class BlockRegistry
         return $filtered;
     }
 
-    public static function byCategory(?string $themeSlug = null, array $unlockedScopes = []): array
-    {
+    public static function byCategory(
+        ?string $themeSlug = null,
+        array $unlockedScopes = [],
+        ?\SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements $entitlements = null,
+    ): array {
         $byCat = [];
-        $blocks = self::forTheme($themeSlug, $unlockedScopes);
+        $blocks = self::forTheme($themeSlug, $unlockedScopes, $entitlements);
         foreach ($blocks as $type => $def) {
             $cat = $def['category'] ?? 'content';
             $byCat[$cat][$type] = $def;

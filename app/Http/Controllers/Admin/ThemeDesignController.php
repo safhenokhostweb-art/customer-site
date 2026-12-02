@@ -16,6 +16,7 @@ use App\Services\ThemeCanvas\ThemePresentationCapabilityRegistry;
 use App\Services\ThemeEngine\TenantThemeResolver;
 use App\Services\AssetProvisioning\AssetEntitlementClient;
 use App\Services\BuilderLayoutService;
+use App\Services\Canvas\CanvasAssetChangeSyncService;
 use SaaSPlatform\ThemeRuntime\Access\AssetAccessGate;
 use SaaSPlatform\ThemeRuntime\Access\AssetRef;
 use App\Services\MotionGraphics\MotionRuntimeManifestReader;
@@ -50,6 +51,7 @@ class ThemeDesignController extends Controller
         private BuilderLayoutService $layoutService,
         private ThemeRuntimeDocument $runtimeDocument,
         private ThemePresentationCapabilityRegistry $presentationCapabilities,
+        private CanvasAssetChangeSyncService $canvasChanges,
     ) {}
 
     public function index(): View
@@ -743,10 +745,10 @@ class ThemeDesignController extends Controller
             ?? (Setting::get('active_canvas_theme_slug') ?: \App\Helpers\SiteHelper::theme())));
         $siteEntitlements = $this->assetEntitlements()->refresh();
         $unlockedScopes = AssetAccessGate::unlockedThemeScopes($siteEntitlements);
-        $byCategory = BlockRegistry::byCategory($themeSlug, $unlockedScopes);
+        $byCategory = BlockRegistry::byCategory($themeSlug, $unlockedScopes, $siteEntitlements);
         $catLabels  = BlockRegistry::categoryLabels($themeSlug);
         $catIcons   = BlockRegistry::categoryIcons($themeSlug);
-        $registry   = BlockRegistry::forTheme($themeSlug, $unlockedScopes);
+        $registry   = BlockRegistry::forTheme($themeSlug, $unlockedScopes, $siteEntitlements);
         // Host-only authoring type for nested columns: a real multi-child
         // container (HasContainerCapability) that the shared canonical
         // registry does not publish, so a customer can put several widgets —
@@ -995,6 +997,18 @@ class ThemeDesignController extends Controller
             }
 
             Setting::set('canvas_draft_data', json_encode($themeData, JSON_UNESCAPED_UNICODE), 'theme');
+
+            // Phase 2 (Axis 2) — a header/footer save is a real change; narrate
+            // it locally so it appears in the asset changelog immediately.
+            $this->canvasChanges->recordSiteEdit(
+                $region === 'header' ? 'header' : 'footer',
+                $key,
+                $region === 'header' ? 'هدر سایت' : 'فوتر سایت',
+                ['blocks' => $current],
+                ['blocks' => $reconciled],
+                auth()->id()
+            );
+
             return response()->json(['success' => true, 'block_count' => count($reconciled)]);
         }
 
@@ -1066,6 +1080,18 @@ class ThemeDesignController extends Controller
         }
 
         Setting::set('canvas_draft_data', json_encode($themeData, JSON_UNESCAPED_UNICODE), 'theme');
+
+        // Phase 2 (Axis 2) — record this site-editor save in the local Canvas
+        // asset ledger. Same shared diff + Persian narrator the platform uses,
+        // so the sentence in the changelog is identical in wording.
+        $this->canvasChanges->recordSiteEdit(
+            'theme_page',
+            $key,
+            (string) ($themeData['pages'][$key]['title'] ?? $key),
+            ['blocks' => $current],
+            ['blocks' => $reconciled],
+            auth()->id()
+        );
 
         // If this page corresponds to a Page model, also persist to Page model
         try {
@@ -1261,6 +1287,8 @@ class ThemeDesignController extends Controller
             $themeData['global_styles'] = [];
         }
 
+        $beforeGlobalStyles = $themeData['global_styles'];
+
         foreach (['primary_color', 'secondary_color', 'background_color', 'font_family'] as $field) {
             if (!empty($validated[$field])) {
                 $themeData['global_styles'][$field] = $validated[$field];
@@ -1280,6 +1308,15 @@ class ThemeDesignController extends Controller
         }
 
         Setting::set('canvas_draft_data', json_encode($themeData, JSON_UNESCAPED_UNICODE), 'theme');
+
+        $this->canvasChanges->recordSiteEdit(
+            'theme',
+            'global_styles',
+            'استایل‌های سراسری سایت',
+            $beforeGlobalStyles,
+            $themeData['global_styles'],
+            auth()->id()
+        );
 
         return response()->json(['success' => true]);
     }

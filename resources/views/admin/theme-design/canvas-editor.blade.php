@@ -2621,7 +2621,14 @@ function canvasEditor() {
                 });
                 return opts;
             }
-            return schemaDef?.options || {};
+            const raw = schemaDef?.options || {};
+            const blocked = schemaDef?.option_grants && typeof schemaDef.option_grants === 'object' ? schemaDef.option_grants : null;
+            if (!blocked) {
+                return raw;
+            }
+            return Object.fromEntries(
+                Object.entries(raw).filter(([val]) => !Object.prototype.hasOwnProperty.call(blocked, String(val)))
+            );
         },
         leftPanelTab:  'blocks',      // 'blocks' | 'tree' | 'health' (WU-3)
         treeExpanded:  {},

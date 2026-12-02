@@ -90,6 +90,13 @@
                                                   "reviewed_by":  "safhenokhostweb-art",
                                                   "reviewed_at":  "2026-12-01",
                                                   "reason":  "Additive-only product SEO migration: up() adds three nullable columns (short_description, focus_keyword, specifications) behind hasTable/hasColumn guards; down() drops only those three columns and never touches existing rows or other tables."
+                                              },
+                                              {
+                                                  "path":  "database/migrations/2026_12_02_100000_create_canvas_asset_change_logs_table.php",
+                                                  "sha256":  "bd0f08573815fa2c30d6654fb10ebd39dcf9c560baf0185584430ab13e6aca5e",
+                                                  "reviewed_by":  "Owner + Antigravity (approved in session 2026-12-02 for Tenant Canvas Asset Change Ledger)",
+                                                  "reviewed_at":  "2026-12-02",
+                                                  "reason":  "Create-only guarded migration: up() creates or extends canvas_asset_versions behind hasTable/hasColumn guards and creates canvas_asset_change_logs with unique fingerprint and composite indexes; down() drops only canvas_asset_change_logs and never touches pre-existing tables or rows."
                                               }
                                           ]
                          },

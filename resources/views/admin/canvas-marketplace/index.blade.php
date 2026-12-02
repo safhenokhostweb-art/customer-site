@@ -67,6 +67,44 @@
         </div>
     @endif
 
+    {{-- Phase 2 (Axis 2) — global Canvas asset change feed.
+         Every real change (platform admin, theme update, this site's editor)
+         is already narrated in plain Persian by the shared theme-runtime
+         narrator, so it is rendered verbatim with its source and Jalali time. --}}
+    @if(($recentChanges ?? collect())->isNotEmpty())
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3" x-data="{ openChanges: true }">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <x-core-ui::icon name="clock" class="w-4 h-4" />
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-bold text-gray-900">تاریخچه تغییرات دارایی‌های Canvas</h2>
+                        <p class="text-[11px] text-gray-500">آخرین تغییرات ثبت‌شده در پنل مدیریت، به‌روزرسانی قالب‌ها و ویرایشگر سایت شما.</p>
+                    </div>
+                </div>
+                <button type="button" @click="openChanges = !openChanges"
+                        class="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl transition cursor-pointer"
+                        x-text="openChanges ? 'بستن فهرست' : 'نمایش فهرست'"></button>
+            </div>
+
+            <div x-show="openChanges" x-cloak class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                @foreach($recentChanges as $log)
+                    <div class="p-3 rounded-xl border border-gray-100 bg-gray-50/70 flex items-start justify-between gap-3">
+                        <div class="space-y-1 min-w-0">
+                            <p class="text-xs text-gray-800 leading-6">{{ $log->summary_fa }}</p>
+                            <p class="text-[11px] text-gray-400" dir="ltr">{{ $log->asset_kind }} / {{ $log->asset_slug }}</p>
+                        </div>
+                        <div class="text-left shrink-0 space-y-1">
+                            <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">{{ $log->source_label }}</span>
+                            <p class="text-[11px] text-gray-400 font-mono" dir="ltr">{{ \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i') }}</p>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     {{-- Navigation Tabs & Filter Bar --}}
     <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 flex flex-wrap gap-3 items-center justify-between">
         <div class="flex flex-wrap gap-1.5">
@@ -738,16 +776,45 @@
             </div>
 
             <div class="space-y-3 max-h-80 overflow-y-auto pr-1">
-                <template x-for="(ver, idx) in (selectedChangelog?.versions_history || [])" :key="idx">
-                    <div class="p-3.5 rounded-xl border border-gray-100 bg-gray-50/70 space-y-1.5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800" dir="ltr" x-text="'v' + ver.version"></span>
-                            <span class="text-[11px] text-gray-400 font-mono" x-text="ver.published_at || 'نسخه جاری'"></span>
-                        </div>
-                        <p class="text-xs text-gray-700 leading-5" x-text="ver.changelog || 'تغییرات ثبت نشده است.'"></p>
+                {{-- Phase 2 (Axis 2) — the narrated change ledger comes first:
+                     plain Persian sentences with old/new values, source and
+                     Jalali date-time, exactly as recorded. --}}
+                <template x-if="selectedChangelog?.change_log && selectedChangelog.change_log.length">
+                    <div class="space-y-3">
+                        <template x-for="(chg, idx) in selectedChangelog.change_log" :key="chg.fingerprint || idx">
+                            <div class="p-3.5 rounded-xl border border-indigo-100 bg-indigo-50/40 space-y-2">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800" x-text="chg.source_label || 'نامشخص'"></span>
+                                    <span class="text-[11px] text-gray-500 font-mono" dir="ltr" x-text="chg.occurred_at_jalali || chg.occurred_at || ''"></span>
+                                </div>
+                                <p class="text-xs text-gray-800 leading-6" x-text="chg.summary_fa"></p>
+                                <div class="text-[10px] text-gray-400 font-mono" dir="ltr">
+                                    <template x-if="chg.version_to">
+                                        <span x-text="'v' + (chg.version_from || '—') + ' → v' + chg.version_to"></span>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
                     </div>
                 </template>
-                <template x-if="!selectedChangelog?.versions_history || selectedChangelog?.versions_history.length === 0">
+
+                {{-- Fallback: older platform builds that only expose the
+                     version history. --}}
+                <template x-if="!selectedChangelog?.change_log || selectedChangelog.change_log.length === 0">
+                    <div class="space-y-3">
+                        <template x-for="(ver, idx) in (selectedChangelog?.versions_history || [])" :key="idx">
+                            <div class="p-3.5 rounded-xl border border-gray-100 bg-gray-50/70 space-y-1.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800" dir="ltr" x-text="'v' + ver.version"></span>
+                                    <span class="text-[11px] text-gray-400 font-mono" x-text="ver.published_at || 'نسخه جاری'"></span>
+                                </div>
+                                <p class="text-xs text-gray-700 leading-5" x-text="ver.changelog || 'تغییرات ثبت نشده است.'"></p>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+
+                <template x-if="(!selectedChangelog?.change_log || selectedChangelog.change_log.length === 0) && (!selectedChangelog?.versions_history || selectedChangelog?.versions_history.length === 0)">
                     <p class="text-xs text-gray-400 text-center py-4">تاریخچه تغییری برای این دارایی ثبت نشده است.</p>
                 </template>
             </div>
