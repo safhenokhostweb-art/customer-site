@@ -183,6 +183,10 @@ class CanvasAssetChangeLedgerTest extends TestCase
         $dashboard->assertSee('id="canvas-changelog-modal"', false);
         $dashboard->assertSee('رنگ دکمه اصلی هدر تغییر کرد.');
         $dashboard->assertSee('پنل مدیریت ساس');
+        $dashboard->assertSee('v1.0.1');
+        $dashboard->assertSee('تاریخچه تغییرات دارایی‌های Canvas');
+        $dashboard->assertDontSee('امکانات جدید و تاریخچه بروزرسانی‌ها');
+        $dashboard->assertDontSee('id="platform-updates-modal"', false);
 
         $marketplace = $this->actingAs($admin)->get(route('admin.canvas-marketplace.index'));
         $marketplace->assertStatus(200);

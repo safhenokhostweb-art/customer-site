@@ -66,6 +66,18 @@ class DashboardController extends Controller
         $canvasChanges = app(\App\Services\Canvas\CanvasAssetChangeSyncService::class);
         $canvasChanges->syncFromPlatform(50);
         $recentCanvasChanges = $canvasChanges->recent(15);
+        $latestCanvasChange = $recentCanvasChanges->first();
+
+        $bannerSummary = [
+            'version' => $latestCanvasChange?->version_to
+                ? 'v' . ltrim((string) $latestCanvasChange->version_to, 'v')
+                : ($latestUpdate['version'] ?? 'v1.0.0'),
+            'title' => $latestCanvasChange?->summary_fa
+                ?: ($latestUpdate['title'] ?? 'تاریخچه تغییرات دارایی‌ها و قالب‌های Canvas'),
+            'shamsi_date' => $latestCanvasChange?->occurred_at
+                ? \App\Helpers\Jalali::formatFa($latestCanvasChange->occurred_at, 'Y/m/d H:i')
+                : ($latestUpdate['shamsi_date'] ?? null),
+        ];
 
         return view('admin.dashboard', compact(
             'stats',
@@ -76,7 +88,8 @@ class DashboardController extends Controller
             'importantAlerts',
             'latestUpdate',
             'updateHistory',
-            'recentCanvasChanges'
+            'recentCanvasChanges',
+            'bannerSummary'
         ));
     }
 
