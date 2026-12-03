@@ -15,6 +15,7 @@
                                   "scripts/**",
                                   "config/builder-element-schemas.php",
                                   "config/builder-elements.php",
+                                  "config/modules.php",
                                   ".gitignore",
                                   "composer.json",
                                   "composer.lock",
