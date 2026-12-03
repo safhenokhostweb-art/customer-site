@@ -63,6 +63,10 @@ class DashboardController extends Controller
         $latestUpdate = $platformUpdateData['latest'] ?? null;
         $updateHistory = $platformUpdateData['history'] ?? [];
 
+        $canvasChanges = app(\App\Services\Canvas\CanvasAssetChangeSyncService::class);
+        $canvasChanges->syncFromPlatform(50);
+        $recentCanvasChanges = $canvasChanges->recent(15);
+
         return view('admin.dashboard', compact(
             'stats',
             'recentOrders',
@@ -71,7 +75,8 @@ class DashboardController extends Controller
             'localModules',
             'importantAlerts',
             'latestUpdate',
-            'updateHistory'
+            'updateHistory',
+            'recentCanvasChanges'
         ));
     }
 

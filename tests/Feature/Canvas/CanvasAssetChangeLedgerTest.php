@@ -7,6 +7,7 @@ use App\Services\Canvas\CanvasAssetChangeSyncService;
 use App\Services\PlatformApiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\SeedsValidLicenseWithShop;
 use Tests\TestCase;
 
 /**
@@ -21,6 +22,7 @@ use Tests\TestCase;
 class CanvasAssetChangeLedgerTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsValidLicenseWithShop;
 
     public function test_site_editor_save_is_recorded_locally_as_a_plain_persian_sentence(): void
     {
@@ -129,11 +131,63 @@ class CanvasAssetChangeLedgerTest extends TestCase
     {
         $platform = $this->mock(PlatformApiService::class);
         $platform->shouldReceive('isConfigured')->andReturn(false);
+        $platform->shouldReceive('canvasMarketplaceAssets')->andReturn([
+            'buttons' => [],
+            'icons' => [],
+            'headers' => [],
+            'footers' => [],
+            'sections' => [],
+            'motions' => [],
+            'paid_templates' => [],
+        ]);
+        $platform->shouldReceive('paidTemplatesCatalog')->andReturn([]);
         $platform->shouldNotReceive('canvasMarketplaceChanges');
 
         $ledger = $this->app->make(CanvasAssetChangeSyncService::class);
 
         $this->assertSame(0, $ledger->syncFromPlatform());
         $this->assertSame(0, CanvasAssetChangeLog::query()->count());
+    }
+
+    public function test_dashboard_and_marketplace_render_real_persian_canvas_change_logs(): void
+    {
+        $this->seedValidLicense();
+        $admin = \App\Models\User::factory()->create(['is_admin' => true]);
+
+        CanvasAssetChangeLog::create([
+            'asset_kind' => 'header',
+            'asset_slug' => 'modern-rtl-header',
+            'version_from' => '1.0.0',
+            'version_to' => '1.0.1',
+            'source' => CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+            'summary_fa' => 'رنگ دکمه اصلی هدر تغییر کرد.',
+            'fingerprint' => 'fp-ui-check-1',
+            'occurred_at' => now(),
+        ]);
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('isConfigured')->andReturn(false);
+        $platform->shouldReceive('canvasMarketplaceAssets')->andReturn([
+            'buttons' => [],
+            'icons' => [],
+            'headers' => [],
+            'footers' => [],
+            'sections' => [],
+            'motions' => [],
+            'paid_templates' => [],
+        ]);
+        $platform->shouldReceive('paidTemplatesCatalog')->andReturn([]);
+
+        $dashboard = $this->actingAs($admin)->get(route('admin.dashboard'));
+        $dashboard->assertStatus(200);
+        $dashboard->assertSee('id="canvas-changelog-modal"', false);
+        $dashboard->assertSee('رنگ دکمه اصلی هدر تغییر کرد.');
+        $dashboard->assertSee('پنل مدیریت ساس');
+
+        $marketplace = $this->actingAs($admin)->get(route('admin.canvas-marketplace.index'));
+        $marketplace->assertStatus(200);
+        $marketplace->assertSee('id="all-canvas-changes-modal"', false);
+        $marketplace->assertSee('رنگ دکمه اصلی هدر تغییر کرد.');
+        $marketplace->assertSee('پنل مدیریت ساس');
     }
 }

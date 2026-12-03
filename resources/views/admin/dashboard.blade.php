@@ -283,7 +283,11 @@
                 </div>
             </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="openCanvasChangelogModal()" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold text-emerald-700 bg-white hover:bg-emerald-50 border border-emerald-200 shadow-sm transition">
+                <span>📋</span>
+                <span>تاریخچه تغییرات دارایی‌های Canvas</span>
+            </button>
             <button type="button" onclick="openUpdateModal()" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200 shadow-sm transition">
                 <span>✨</span>
                 <span>امکانات جدید و تاریخچه بروزرسانی‌ها</span>
@@ -383,11 +387,60 @@ function closeUpdateModal() {
     var modal = document.getElementById('platform-updates-modal');
     if (modal) modal.classList.add('hidden');
 }
+function openCanvasChangelogModal() {
+    var modal = document.getElementById('canvas-changelog-modal');
+    if (modal) modal.classList.remove('hidden');
+}
+function closeCanvasChangelogModal() {
+    var modal = document.getElementById('canvas-changelog-modal');
+    if (modal) modal.classList.add('hidden');
+}
 document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') closeUpdateModal();
+    if (e.key === 'Escape') {
+        closeUpdateModal();
+        closeCanvasChangelogModal();
+    }
 });
 </script>
 @endif
+
+{{-- Canvas Asset Change-Log Modal (independent from static v1.4.0 platform updates) --}}
+<div id="canvas-changelog-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm hidden" style="backdrop-filter: blur(4px);">
+    <div class="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden text-right" dir="rtl">
+        <div class="p-4 border-b border-gray-100 flex items-center justify-between bg-gradient-to-l from-emerald-50/60 to-white">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-sm shadow-md">📋</div>
+                <div>
+                    <h3 class="text-sm font-bold text-gray-900">تاریخچه تغییرات دارایی‌ها و قالب‌های Canvas</h3>
+                    <p class="text-[11px] text-gray-500">لاگ فارسی تغییرات ثبت‌شده از پنل ساس، به‌روزرسانی قالب و ویرایشگر سایت</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeCanvasChangelogModal()" class="w-7 h-7 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 flex items-center justify-center text-sm font-bold transition">✕</button>
+        </div>
+        <div class="p-4 overflow-y-auto space-y-2.5 flex-1">
+            @forelse($recentCanvasChanges ?? collect() as $log)
+                <div class="p-3 rounded-xl border border-gray-100 bg-gray-50/70 flex items-start justify-between gap-3">
+                    <div class="space-y-1 min-w-0">
+                        <p class="text-xs text-gray-800 leading-6">{{ $log->summary_fa }}</p>
+                        <p class="text-[11px] text-gray-400" dir="ltr">{{ $log->asset_kind }} / {{ $log->asset_slug }}</p>
+                    </div>
+                    <div class="text-left shrink-0 space-y-1">
+                        <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">{{ $log->source_label }}</span>
+                        <p class="text-[11px] text-gray-400 font-mono" dir="ltr">{{ \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i') }}</p>
+                    </div>
+                </div>
+            @empty
+                <div class="text-center py-8 text-slate-400 text-xs">
+                    هنوز تغییری برای دارایی‌های Canvas ثبت نشده است.
+                </div>
+            @endforelse
+        </div>
+        <div class="p-3 border-t border-gray-100 bg-gray-50 flex items-center justify-between">
+            <a href="{{ route('admin.canvas-marketplace.index') }}" class="text-xs font-bold text-indigo-700 hover:text-indigo-900 transition">مشاهده همه در بخش دارایی‌های Canvas ←</a>
+            <button type="button" onclick="closeCanvasChangelogModal()" class="px-4 py-1.5 rounded-lg text-xs font-bold text-gray-700 bg-white border border-gray-200 hover:bg-gray-100 transition shadow-xs">بستن</button>
+        </div>
+    </div>
+</div>
 
 {{-- Lifecycle widget (non-active only) --}}
 @include('admin.partials.lifecycle-widget')

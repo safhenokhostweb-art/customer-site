@@ -20,6 +20,7 @@
     filterStatus: '{{ $statusFilter ?? 'all' }}',
     showChangelogModal: false,
     selectedChangelog: null,
+    showAllChangesModal: false,
     showPreviewModal: false,
     selectedPreview: null,
     openChangelog(item) {
@@ -38,7 +39,13 @@
             <h1 class="text-2xl font-bold text-gray-900">مارکت‌پلیس دارایی‌های Canvas</h1>
             <p class="text-sm text-gray-500 mt-1">کتابخانه‌های دکمه، آیکن‌های SVG اختصاصی، قالب‌های آماده هدر و موشن گرافیک‌ها را بررسی و به ویرایشگر سایت خود اضافه کنید.</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" @click="showAllChangesModal = true"
+                    class="inline-flex items-center gap-2 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium px-4 py-2.5 rounded-xl transition shadow-sm cursor-pointer">
+                <span>📋</span>
+                <span>تاریخچه تغییرات دارایی‌های Canvas</span>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">{{ ($recentChanges ?? collect())->count() }}</span>
+            </button>
             <a href="{{ route('admin.theme-design.canvas') }}" target="_blank"
                class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition shadow-sm">
                 <x-core-ui::icon name="palette" class="w-4 h-4" />
@@ -71,8 +78,7 @@
          Every real change (platform admin, theme update, this site's editor)
          is already narrated in plain Persian by the shared theme-runtime
          narrator, so it is rendered verbatim with its source and Jalali time. --}}
-    @if(($recentChanges ?? collect())->isNotEmpty())
-        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3" x-data="{ openChanges: true }">
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3" x-data="{ openChanges: true }">
             <div class="flex items-center justify-between gap-3 flex-wrap">
                 <div class="flex items-center gap-2.5">
                     <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
@@ -89,7 +95,7 @@
             </div>
 
             <div x-show="openChanges" x-cloak class="space-y-2 max-h-72 overflow-y-auto pr-1">
-                @foreach($recentChanges as $log)
+                @forelse($recentChanges ?? collect() as $log)
                     <div class="p-3 rounded-xl border border-gray-100 bg-gray-50/70 flex items-start justify-between gap-3">
                         <div class="space-y-1 min-w-0">
                             <p class="text-xs text-gray-800 leading-6">{{ $log->summary_fa }}</p>
@@ -100,10 +106,11 @@
                             <p class="text-[11px] text-gray-400 font-mono" dir="ltr">{{ \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i') }}</p>
                         </div>
                     </div>
-                @endforeach
+                @empty
+                    <p class="text-xs text-gray-400 text-center py-4">هنوز تغییری برای دارایی‌های Canvas ثبت نشده است.</p>
+                @endforelse
             </div>
         </div>
-    @endif
 
     {{-- Navigation Tabs & Filter Bar --}}
     <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 flex flex-wrap gap-3 items-center justify-between">
@@ -750,6 +757,44 @@
             <div class="flex items-center justify-between pt-2 border-t border-gray-100">
                 <span class="text-sm font-bold text-purple-700" x-text="(selectedPreview?.effective_price ?? selectedPreview?.price ?? 0).toLocaleString() + ' تومان'"></span>
                 <button type="button" @click="showPreviewModal = false"
+                        class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl transition cursor-pointer">
+                    بستن
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {{-- All Canvas Changes Modal --}}
+    <div x-show="showAllChangesModal" x-cloak
+         id="all-canvas-changes-modal"
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+         @keydown.escape.window="showAllChangesModal = false">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-gray-100 space-y-4" @click.outside="showAllChangesModal = false">
+            <div class="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div>
+                    <h3 class="text-base font-bold text-gray-900">لاگ به‌روزرسانی و تغییرات دارایی‌های Canvas</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">تمام تغییرات ثبت‌شده از پنل ساس، به‌روزرسانی قالب و ویرایشگر سایت</p>
+                </div>
+                <button type="button" @click="showAllChangesModal = false" class="text-gray-400 hover:text-gray-600 text-lg leading-none cursor-pointer">✕</button>
+            </div>
+            <div class="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                @forelse($recentChanges ?? collect() as $log)
+                    <div class="p-3 rounded-xl border border-gray-100 bg-gray-50/70 flex items-start justify-between gap-3">
+                        <div class="space-y-1 min-w-0">
+                            <p class="text-xs text-gray-800 leading-6">{{ $log->summary_fa }}</p>
+                            <p class="text-[11px] text-gray-400" dir="ltr">{{ $log->asset_kind }} / {{ $log->asset_slug }}</p>
+                        </div>
+                        <div class="text-left shrink-0 space-y-1">
+                            <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">{{ $log->source_label }}</span>
+                            <p class="text-[11px] text-gray-400 font-mono" dir="ltr">{{ \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i') }}</p>
+                        </div>
+                    </div>
+                @empty
+                    <p class="text-xs text-gray-400 text-center py-6">هنوز تغییری برای دارایی‌های Canvas ثبت نشده است.</p>
+                @endforelse
+            </div>
+            <div class="pt-2 border-t border-gray-100 flex justify-end">
+                <button type="button" @click="showAllChangesModal = false"
                         class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl transition cursor-pointer">
                     بستن
                 </button>
