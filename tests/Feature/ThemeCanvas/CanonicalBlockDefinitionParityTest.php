@@ -30,7 +30,7 @@ class CanonicalBlockDefinitionParityTest extends TestCase
 
     /** Top-level field types this host's Canvas content tab has a control for. */
     private const EDITABLE_TYPES = [
-        'string', 'text', 'textarea', 'rich_text', 'link', 'image', 'repeater', 'array',
+        'string', 'text', 'textarea', 'rich_text', 'link', 'image', 'media', 'repeater', 'array',
         'number', 'motion', 'boolean', 'select', 'color', 'blocks',
         'motion_params', // ADR-079: the selected motion's runtime parameters (built from the manifest)
         'icon', // Phase 0.6 (saas-platform ADR-065): the shared icon picker

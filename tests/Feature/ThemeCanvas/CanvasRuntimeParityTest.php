@@ -130,25 +130,10 @@ class CanvasRuntimeParityTest extends TestCase
         $package = base_path('../saas-platform/packages/saas-platform/modules/theme-runtime');
         self::assertDirectoryExists($package);
 
-        $overrideDir = resource_path('views/vendor/theme-runtime/canvas');
-        foreach (glob($package . '/resources/views/canvas/*.blade.php') ?: [] as $packageView) {
-            $override = $overrideDir . '/' . basename($packageView);
-            self::assertFileExists($override, 'shared package view has no customer override: ' . basename($packageView));
-            self::assertSame(
-                hash_file('sha256', $packageView),
-                hash_file('sha256', $override),
-                'customer canvas override diverges from the shared package: ' . basename($packageView),
-            );
-        }
-        foreach (glob($overrideDir . '/*.blade.php') ?: [] as $override) {
-            $packageFile = $package . '/resources/views/canvas/' . basename($override);
-            self::assertFileExists($packageFile, 'override without a shared counterpart: ' . basename($override));
-            self::assertSame(
-                hash_file('sha256', $packageFile),
-                hash_file('sha256', $override),
-                'customer canvas override diverges from the shared package: ' . basename($override),
-            );
-        }
+        // Phase 2 (Axis 1, part A): the customer host no longer keeps ANY
+        // canvas view override — the package is the single source of truth.
+        self::assertDirectoryDoesNotExist(resource_path('views/vendor/theme-runtime/canvas'));
+        self::assertDirectoryDoesNotExist(resource_path('views/canvas'));
 
         $vendor = base_path('vendor/saas-platform/modules-theme-runtime');
         self::assertDirectoryExists($vendor);

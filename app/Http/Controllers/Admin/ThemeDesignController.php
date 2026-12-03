@@ -9,6 +9,7 @@ use App\Models\ThemeSetting;
 use App\Models\SiteThemeTemplate;
 use App\Services\ThemeCanvas\BlockRegistry;
 use App\Services\ThemeCanvas\SiteThemeTemplateService;
+use App\Services\ThemeCanvas\TenantCanvasHost;
 use App\Services\ThemeCanvas\ThemeInstanceBaseRelease;
 use App\Services\ThemeCanvas\ThemeInstanceRevisionService;
 use App\Services\ThemeCanvas\ThemeRuntimeDocument;
@@ -52,7 +53,10 @@ class ThemeDesignController extends Controller
         private ThemeRuntimeDocument $runtimeDocument,
         private ThemePresentationCapabilityRegistry $presentationCapabilities,
         private CanvasAssetChangeSyncService $canvasChanges,
-    ) {}
+        private ?TenantCanvasHost $host = null,
+    ) {
+        $this->host ??= app(TenantCanvasHost::class);
+    }
 
     public function index(): View
     {
@@ -916,7 +920,7 @@ class ThemeDesignController extends Controller
             'grantedSections',
             'customerMenus',
             'customerPages'
-        ));
+        ) + ['canvasCapabilities' => $this->host->capabilities()]);
     }
 
     public function canvasSaveBlocks(Request $request): JsonResponse
@@ -1555,21 +1559,10 @@ class ThemeDesignController extends Controller
      */
     public function canvasRevisions(): JsonResponse
     {
-        $revisions = [];
-        for ($i = 1; $i <= 5; $i++) {
-            $data = Setting::get("canvas_revision_{$i}");
-            if (empty($data)) {
-                continue;
-            }
-            $at = Setting::get("canvas_revision_{$i}_at");
-            $revisions[] = [
-                'slot'     => $i,
-                'time_ago' => $at ? \App\Helpers\Jalali::diffForHumansFa(\Carbon\Carbon::parse($at)) : null,
-                'date'     => $at ? \App\Helpers\Jalali::formatFa(\Carbon\Carbon::parse($at), 'Y/m/d H:i') : null,
-            ];
-        }
-
-        return response()->json(['success' => true, 'revisions' => $revisions]);
+        return response()->json([
+            'success' => true,
+            'revisions' => $this->host->listRevisions(),
+        ]);
     }
 
     /**

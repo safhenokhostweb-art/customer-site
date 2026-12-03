@@ -194,74 +194,25 @@ final class BlockRegistry
         array $unlockedScopes = [],
         ?\SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements $entitlements = null,
     ): array {
-        $all = self::all();
-        $filtered = [];
+        $filtered = \SaaSPlatform\ThemeRuntime\BlockRegistry::forTheme($themeSlug, $unlockedScopes, $entitlements);
 
-        foreach ($all as $type => $def) {
-            // ADR-088: Standalone header variants are unified into nav_header with skins; exclude them from canvas palette
-            if (in_array($type, ['header_glass_nimbus', 'header_modern_v1'], true)) {
+        unset(
+            $filtered['module:gallery_widget'],
+            $filtered['module:portfolio_grid'],
+            $filtered['module:services_section'],
+            $filtered['products']
+        );
+
+        foreach (self::HOST_PATCHES as $type => $fields) {
+            if (!isset($filtered[$type])) {
                 continue;
             }
-
-            $scope = $def['theme_scope'] ?? null;
-            if ($scope !== null && $scope !== '') {
-                $allowed = ($themeSlug !== null && $scope === $themeSlug)
-                    || in_array($scope, $unlockedScopes, true);
-                if (!$allowed) {
-                    continue;
-                }
+            foreach ($fields as $field => $definition) {
+                $filtered[$type]['schema'][$field] = $definition;
             }
-
-            if (isset($def['schema']) && is_array($def['schema'])) {
-                $schema = [];
-                foreach ($def['schema'] as $fieldKey => $field) {
-                    if (!is_array($field)) {
-                        $schema[$fieldKey] = $field;
-                        continue;
-                    }
-                    $fieldScope = $field['theme_scope'] ?? null;
-                    if ($fieldScope !== null && $fieldScope !== '') {
-                        $scopeAllowed = ($themeSlug !== null && $fieldScope === $themeSlug)
-                            || in_array($fieldScope, $unlockedScopes, true);
-                        if (!$scopeAllowed) {
-                            continue;
-                        }
-                    }
-                    if ($entitlements !== null) {
-                        if (isset($field['required_grant'])
-                            && (!is_string($field['required_grant']) || !$entitlements->hasGrant($field['required_grant']))
-                        ) {
-                            continue;
-                        }
-                        if ($fieldKey === 'header_skin' || (isset($field['option_grants']) && is_array($field['option_grants']))) {
-                            $options = is_array($field['options'] ?? null) ? $field['options'] : [];
-                            $optionGrants = is_array($field['option_grants'] ?? null) ? $field['option_grants'] : [];
-                            if ($fieldKey === 'header_skin') {
-                                $field['options'] = \SaaSPlatform\ThemeRuntime\Header\HeaderSkinPolicy::filterHeaderSkinOptions($options, $optionGrants, $entitlements);
-                            } else {
-                                foreach ($optionGrants as $optKey => $optMeta) {
-                                    if (!is_array($optMeta)) {
-                                        continue;
-                                    }
-                                    $grant = $optMeta['required_grant'] ?? null;
-                                    if (is_string($grant) && $entitlements->hasGrant($grant)) {
-                                        $options[$optKey] = $optMeta['label'] ?? $optKey;
-                                    }
-                                }
-                                $field['options'] = $options;
-                            }
-                            unset($field['option_grants']);
-                        }
-                    }
-                    $schema[$fieldKey] = $field;
-                }
-                $def['schema'] = $schema;
-            }
-
-            $filtered[$type] = $def;
         }
 
-        return $filtered;
+        return $filtered + \App\Builder\Extension\CanvasBuilderAdapter::palette();
     }
 
     public static function byCategory(
@@ -270,8 +221,7 @@ final class BlockRegistry
         ?\SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements $entitlements = null,
     ): array {
         $byCat = [];
-        $blocks = self::forTheme($themeSlug, $unlockedScopes, $entitlements);
-        foreach ($blocks as $type => $def) {
+        foreach (self::forTheme($themeSlug, $unlockedScopes, $entitlements) as $type => $def) {
             $cat = $def['category'] ?? 'content';
             $byCat[$cat][$type] = $def;
         }
@@ -280,39 +230,11 @@ final class BlockRegistry
 
     public static function categoryLabels(?string $themeSlug = null): array
     {
-        $labels = [
-            self::CATEGORY_LAYOUT    => 'چیدمان',
-            self::CATEGORY_CONTENT   => 'محتوای ثابت',
-            self::CATEGORY_DYNAMIC   => 'محتوای پویا',
-            self::CATEGORY_ECOMMERCE => 'فروشگاه',
-            self::CATEGORY_MARKETING => 'بازاریابی',
-            self::CATEGORY_UTILITY   => 'ابزار',
-            self::CATEGORY_MODULE    => 'ماژول‌ها',
-        ];
-
-        if ($themeSlug === \SaaSPlatform\ThemeRuntime\SolarIndustryBlockTypes::THEME_SCOPE) {
-            $labels[\SaaSPlatform\ThemeRuntime\SolarIndustryBlockTypes::CATEGORY_SOLAR] = 'ویجت‌های اختصاصی صنعت برق و خورشیدی';
-        }
-
-        return $labels;
+        return \SaaSPlatform\ThemeRuntime\BlockRegistry::categoryLabels($themeSlug);
     }
 
     public static function categoryIcons(?string $themeSlug = null): array
     {
-        $icons = [
-            self::CATEGORY_LAYOUT    => '📐',
-            self::CATEGORY_CONTENT   => '📝',
-            self::CATEGORY_DYNAMIC   => '🔄',
-            self::CATEGORY_ECOMMERCE => '🛒',
-            self::CATEGORY_MARKETING => '📣',
-            self::CATEGORY_UTILITY   => '🔧',
-            self::CATEGORY_MODULE    => '🧩',
-        ];
-
-        if ($themeSlug === \SaaSPlatform\ThemeRuntime\SolarIndustryBlockTypes::THEME_SCOPE) {
-            $icons[\SaaSPlatform\ThemeRuntime\SolarIndustryBlockTypes::CATEGORY_SOLAR] = '☀️';
-        }
-
-        return $icons;
+        return \SaaSPlatform\ThemeRuntime\BlockRegistry::categoryIcons($themeSlug);
     }
 }

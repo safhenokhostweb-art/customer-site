@@ -68,8 +68,11 @@ class DefaultHomepageTest extends TestCase
         $html = app(\App\Services\ThemeCanvas\LayoutSlotBindingService::class)->renderSlot([
             'slot' => 'header', 'block' => $document['header_blocks'][0],
         ], $document);
+        // The shared header block now emits its own semantic <header> chrome
+        // root, so the service must annotate it in place — never wrap it in a
+        // second <header> or stamp a second slot marker.
         self::assertSame(1, substr_count($html, 'data-layout-slot="header"'));
-        self::assertStringNotContainsString('<header', $html);
+        self::assertSame(1, substr_count($html, '<header'));
         self::assertStringContainsString('role="banner"', $html);
     }
 }

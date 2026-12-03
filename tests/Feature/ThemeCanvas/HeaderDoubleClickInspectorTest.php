@@ -66,7 +66,7 @@ class HeaderDoubleClickInspectorTest extends TestCase
     {
         $preview = (string) file_get_contents(resource_path('views/admin/theme-design/canvas-live-preview.blade.php'));
 
-        $this->assertStringContainsString("var inspectorTarget = e.target.closest('[data-tb-target-content], [data-tb-inspector-target], [data-tb-target-style], [data-tb-target-advanced]');", $preview);
+        $this->assertStringContainsString("var inspectorTarget = e.target.closest('[data-tb-target-content], [data-tb-inspector-target], [data-tb-target-style], [data-tb-target-advanced], [data-tb-focus-section], [data-inspector-section]');", $preview);
         $this->assertStringContainsString("if (inspectorTarget) {\n            disableInlineEditing();\n            return;\n        }", $preview);
         $this->assertStringContainsString('if (editableEl && !targetEl) {', $preview);
     }

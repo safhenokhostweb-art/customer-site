@@ -31,14 +31,13 @@ $catColors    = ['layout'=>'text-blue-600 bg-blue-50','content'=>'text-green-700
 $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'=>'🔲','columns'=>'⬜','column'=>'▤','accordion'=>'🪗','slider'=>'🎠','heading'=>'🔠','text'=>'📄','image'=>'🖼️','gallery'=>'🗂️','video'=>'🎬','button'=>'🔘','divider'=>'➖','counter'=>'🔢','blog_posts'=>'📰','testimonials'=>'⭐','product_grid'=>'🛍️','product_slider'=>'🎠','cta'=>'📢','countdown'=>'⏱️','promo_banner'=>'📯','search_bar'=>'🔍','nav_menu'=>'🗺️','social_icons'=>'📡','login_register'=>'👤','module:blog_posts'=>'📰','module:shop_product_grid'=>'🛍️','module:courses_grid'=>'🎓','module:pricing_table'=>'💰','module:contact_quick'=>'📞','module:faq_dynamic'=>'❓','module:support_button'=>'💬','module:gallery_widget'=>'🖼️','module:reviews_grid'=>'⭐','module:referral_widget'=>'🎁','module:social_links_bar'=>'📡','module:notifications_bar'=>'🔔','module:whatsapp_widget'=>'📲','module:form_embed'=>'📋','module:plan_cta'=>'👑','module:course_enroll_cta'=>'🎓','module:my_learning_link'=>'📚'];
 @endphp
 
-<div
-    x-data="canvasEditor()"
-    x-init="init()"
-    x-cloak
-    class="flex flex-col h-screen bg-slate-100 overflow-hidden select-none"
-    @keydown.ctrl.s.window.prevent="saveCurrentPage()"
-    @keydown.escape.window="if (mediaModal.open) closeMediaPicker()"
->
+@component('theme-runtime::canvas.editor', [
+    'alpineComponent' => 'canvasEditor()',
+    'alpineInit' => 'init()',
+    'hostName' => 'tenant',
+    'saveShortcut' => 'saveCurrentPage()',
+    'extraDirectives' => '@keydown.escape.window="if (mediaModal.open) closeMediaPicker()"',
+])
     {{-- ══════════════════════════════════════════════════════════
          TOOLBAR
     ══════════════════════════════════════════════════════════ --}}
@@ -337,6 +336,14 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                 title="کتابخانه قالب‌ها">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm0 8a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zm12 0a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/></svg>
                 قالب‌ها
+            </button>
+            {{-- Shared theme-runtime section library (sections / header / footer compositions) --}}
+            <button type="button" x-show="window.CanvasCapabilities?.has('section_library')" @click="openSectionLibrary(sectionLibraryZone())"
+                data-testid="tb-open-sections"
+                class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-medium transition"
+                title="کتابخانه بخش‌ها و ترکیب‌ها">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                بخش‌ها
             </button>
             <button x-show="selectedBlock" @click="showSaveAsTemplate = true"
                 class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 text-xs font-medium transition"
@@ -1537,45 +1544,14 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                     >
                                 </template>
 
-                                {{-- Theme Builder Motion Picker: visual selection from this
-                                     site's own permitted assets only (fetched via
-                                     ROUTES.motionAssets -> the same runtime manifest the
-                                     motion runtime component already uses). Never a
-                                     free-text asset id field. --}}
-                                <template x-if="schemaDef.type === 'motion'">
-                                    <div class="space-y-2">
-                                        <template x-if="selectedBlock.props[propKey]">
-                                            <div class="flex items-center gap-2 border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50">
-                                                <template x-if="motionAssetById(selectedBlock.props[propKey])?.thumbnail">
-                                                    <img :src="motionAssetById(selectedBlock.props[propKey]).thumbnail" class="w-8 h-8 rounded object-cover bg-white border border-slate-200">
-                                                </template>
-                                                <template x-if="!motionAssetById(selectedBlock.props[propKey])?.thumbnail">
-                                                    <span class="w-8 h-8 rounded bg-indigo-50 flex items-center justify-center text-indigo-400 text-xs shrink-0">🎬</span>
-                                                </template>
-                                                <div class="flex-1 min-w-0">
-                                                    <p class="text-xs font-semibold text-slate-700 truncate" x-text="motionAssetById(selectedBlock.props[propKey])?.name || selectedBlock.props[propKey]"></p>
-                                                    <p class="text-[11px] truncate" :class="motionAvailability(selectedBlock.props[propKey]) === 'available' ? 'text-slate-400' : 'text-amber-600'"
-                                                       :data-testid="'tb-motion-status-' + propKey"
-                                                       x-text="motionAvailabilityNotice(selectedBlock.props[propKey]) || motionAssetById(selectedBlock.props[propKey])?.category || 'در دسترس این سایت'"></p>
-                                                </div>
-                                                <button @click="clearMotionSelect(propKey)" title="حذف انتخاب" class="text-slate-400 hover:text-red-500 text-sm px-1">×</button>
-                                            </div>
-                                        </template>
-                                        <template x-if="!selectedBlock.props[propKey]">
-                                            <p class="text-xs text-slate-400">موشنی انتخاب نشده — این بلوک چیزی نمایش نمی‌دهد.</p>
-                                        </template>
-                                        <button @click="openMotionPicker(propKey)" :data-testid="'tb-motion-pick-' + propKey" class="w-full text-xs px-3 py-2 rounded-lg border border-indigo-300 text-indigo-600 hover:bg-indigo-50 transition font-medium">
-                                            🎬 انتخاب موشن از موشن‌های مجاز این سایت
-                                        </button>
-                                    </div>
-                                </template>
+                                @include('theme-runtime::canvas.motion-inspector')
 
                                 {{-- ADR-079/080 (saas-platform): the selected motion's own runtime
                                      parameters — texts, colours, colour scheme, section
                                      switches, animate/loop/speed — built
                                      from its manifest `parameters`. Stored as {key: value}
                                      overrides; an untouched field keeps the asset default. --}}
-                                <template x-if="schemaDef.type === 'motion_params'">
+                                <template x-if="schemaDef.type === 'motion_params' && window.CanvasCapabilities?.has('motion_picker')">
                                     <div class="space-y-3" x-init="ensureMotionAssets()" data-testid="tb-motion-params">
                                         <template x-if="!motionParamDefs().length">
                                             <p class="text-xs" data-testid="tb-motion-params-notice"
@@ -2197,6 +2173,45 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
         </div>
     </div>
 
+    {{-- Shared theme-runtime SECTION LIBRARY MODAL (same packages as the
+         platform editor; insertion goes through the shared canonical tree
+         operations, so one undoable history entry per insert). --}}
+    <div x-show="showSectionLibrary" x-transition.opacity class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" style="display:none">
+        <div @click.outside="showSectionLibrary = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col" style="max-height:88vh">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 shrink-0">
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                    <span x-text="sectionLibrary.kind === 'header' ? 'کتابخانه هدر' : sectionLibrary.kind === 'footer' ? 'کتابخانه فوتر' : 'کتابخانه بخش‌ها'"></span>
+                </h3>
+                <button @click="showSectionLibrary = false" class="text-slate-400 hover:text-slate-700">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="px-5 py-3 border-b border-slate-100 shrink-0 bg-slate-50">
+                <input type="text" x-model="sectionLibrary.search" placeholder="جستجو…"
+                    class="w-full text-sm px-3 py-1.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+            </div>
+            <div class="flex-1 overflow-y-auto p-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <template x-for="item in sectionLibraryItems()" :key="item.key">
+                        <div class="border border-slate-200 rounded-xl p-4 hover:shadow-md hover:border-indigo-300 transition cursor-pointer flex flex-col"
+                            :data-testid="'tb-section-' + item.key"
+                            @click="insertSection(item.key)">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700" x-text="item.categoryLabel"></span>
+                                <span class="text-[10px] text-slate-400" x-text="item.widgets + ' ویجت'"></span>
+                            </div>
+                            <p class="text-sm font-semibold text-slate-800" x-text="item.name"></p>
+                            <p class="text-xs text-slate-500 mt-1 flex-1" x-text="item.description"></p>
+                            <span class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600">درج</span>
+                        </div>
+                    </template>
+                </div>
+                <p x-show="sectionLibraryItems().length === 0" class="text-center py-12 text-slate-400 text-sm">موردی یافت نشد</p>
+            </div>
+        </div>
+    </div>
+
     {{-- TB6: SAVE AS TEMPLATE MODAL --}}
     <div x-show="showSaveAsTemplate" x-transition.opacity class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" style="display:none">
         <div @click.outside="showSaveAsTemplate = false" class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
@@ -2455,22 +2470,24 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
         <span x-text="toast.type === 'success' ? '✓' : '✗'"></span>
         <span x-text="toast.msg"></span>
     </div>
-</div>
+@endcomponent
 @endsection
 
 @push('scripts')
 <script>
 window.__GRANTED_ICON_PACKS__ = @json($grantedIconPacks ?? []);
 </script>
-{{-- Phase 6.1-B: one include = runtime -> identity (version-gated) -> interaction.
-     No host structural services on this surface yet ([]), kept in sync with
-     the platform's own editor pages which use the same bootstrap partial. --}}
+{{-- Phase 6.1-B: one include = capabilities -> runtime -> block SDK ->
+     identity (version-gated) -> shared structural services -> interaction.
+     The platform and the tenant editor render the SAME partials; host-only
+     features are gated through window.CanvasCapabilities, never forked. --}}
 @include('theme-runtime::canvas.color')
 @include('theme-runtime::canvas.controls')
 @include('theme-runtime::canvas.icons')
 @include('theme-runtime::canvas.tab-strip')
 @include('theme-runtime::canvas.inspect')
-@include('theme-runtime::canvas.editor-bootstrap', ['canvasStructuralServices' => []])
+@include('theme-runtime::canvas.editor-bootstrap', ['canvasStructuralServices' => ['theme-runtime::canvas.structural-services']])
+@include('theme-runtime::canvas.section-library')
 <script>
 const CSRF_TOKEN    = document.querySelector('meta[name="csrf-token"]').content;
 const BLOCK_LABELS  = @json($blockLabels);
@@ -2709,6 +2726,10 @@ function canvasEditor() {
         showSaveAsTemplate: false,
         templateLibrary: { loading: false, inserting: false, templates: [], type: 'section', category: '', search: '' },
         saveTemplateForm: { name: '', type: 'section', category: 'hero', scope: 'block', saving: false },
+        // Shared theme-runtime section library (packages inserted through the
+        // shared canonical tree operations, not a host-specific copy).
+        showSectionLibrary: false,
+        sectionLibrary: { kind: 'section', search: '' },
 
         // ── Computed ──────────────────────────────────────────
         get blocks() { return this.pages[this.currentPage]?.blocks ?? []; },
@@ -3049,6 +3070,7 @@ function canvasEditor() {
         get selectedManualPropKey() {
             const type = this.selectedBlock?.type;
             if (!type || !this.selectedBlock) return null;
+            if (!window.CanvasCapabilities?.has('data_binding')) return null;
             const manual = BLOCK_SCHEMAS[type]?.dataBinding?.manual_prop;
             return typeof manual === 'string' && manual !== '' ? manual : null;
         },
@@ -3062,6 +3084,7 @@ function canvasEditor() {
         },
         get selectedBindingDef() {
             if (!this.selectedBlock) return null;
+            if (!window.CanvasCapabilities?.has('data_binding')) return null;
             return BLOCK_SCHEMAS[this.selectedBlock.type]?.dataBinding ?? null;
         },
         get bindingEnabled() { return !!this.selectedBlock?.binding; },
@@ -3466,13 +3489,14 @@ function canvasEditor() {
         },
         isMediaControl(schemaDef, propKey, blockType) {
             // MEDIA-4: every real media-capable prop's canonical schema
-            // (BlockRegistry) now declares type:'image' — background_image,
-            // image.url, hero_split.image_url, module:motion.fallback_image,
-            // and the gallery/team_cards repeater fields all reach this
-            // exact same adapter through one honest marker, no per-prop
-            // name allowlist needed. nav_header.logo_url is deliberately
-            // NOT type:'image': it is the logo's link target, not an image.
-            return schemaDef?.type === 'image';
+            // (BlockRegistry) declares type:'image' or the shared 'media'
+            // marker — background_image, image.url, hero_split.image_url,
+            // module:motion.fallback_image, the curved header circle image and
+            // the gallery/team_cards repeater fields all reach this exact same
+            // adapter through one honest marker, no per-prop name allowlist.
+            // nav_header.logo_url is deliberately NOT an image type: it is the
+            // logo's link target, not an image.
+            return schemaDef?.type === 'image' || schemaDef?.type === 'media';
         },
         isColorControl(schemaDef, propKey, blockType) {
             if (schemaDef?.type === 'color') return true;
@@ -3791,15 +3815,7 @@ function canvasEditor() {
 
         // ── TB3-S2: Undo / Redo ──────────────────────────────
         pushHistory() {
-            if (this.historyIndex < this.history.length - 1) {
-                this.history = this.history.slice(0, this.historyIndex + 1);
-            }
-            this.history.push(JSON.parse(JSON.stringify(this.blocks)));
-            if (this.history.length > this.maxHistory) {
-                this.history.shift();
-            } else {
-                this.historyIndex++;
-            }
+            this.pushHistorySnapshot(this.blocks);
         },
 
         undo() {
@@ -3943,6 +3959,7 @@ function canvasEditor() {
             // Reset history for new page
             this.history      = [JSON.parse(JSON.stringify(this.pages[key]?.blocks ?? []))];
             this.historyIndex = 0;
+            this.documentState = new CanvasDocumentState(this.pages[key]?.blocks ?? []);
             this.reloadIframe();
             if (key === '__header__' || key === '__footer__') {
                 this.showLeftSidebar = true;
@@ -5061,6 +5078,66 @@ confirmMotionSelect() {
             return block;
         },
 
+        // ── Shared theme-runtime structural adapter ────────────────
+        // The customer editor keeps its path-based selection model, but the
+        // structural operations and the section library come from the ONE
+        // theme-runtime package the platform editor uses. These four methods
+        // are the host adapter the shared partial calls.
+        pushHistorySnapshot(snapshot) {
+            if (this.historyIndex < this.history.length - 1) {
+                this.history = this.history.slice(0, this.historyIndex + 1);
+            }
+            this.history.push(JSON.parse(JSON.stringify(snapshot ?? [])));
+            if (this.history.length > this.maxHistory) {
+                this.history.shift();
+            } else {
+                this.historyIndex++;
+            }
+        },
+        openSectionLibrary(kind = 'section') {
+            this.sectionLibrary.kind = kind === 'header' || kind === 'footer' ? kind : 'section';
+            this.sectionLibrary.search = '';
+            this.showSectionLibrary = true;
+        },
+        sectionLibraryZone() {
+            return this.currentPage === '__header__' ? 'header'
+                : this.currentPage === '__footer__' ? 'footer' : 'section';
+        },
+        sectionLibraryItems() {
+            return window.CANVAS_SECTION_LIBRARY
+                ? window.CANVAS_SECTION_LIBRARY.list(this.sectionLibrary.kind, this.sectionLibrary.search)
+                : [];
+        },
+        insertSection(key) {
+            try {
+                // Snapshot BEFORE the shared tree operation mutates the tree;
+                // recordStructuralHistory() below turns it into one undo step.
+                this._structuralBefore = JSON.parse(JSON.stringify(this.blocks));
+                window.CANVAS_SECTION_LIBRARY.insert(this, key);
+                this.showSectionLibrary = false;
+            } catch (e) {
+                this._structuralBefore = null;
+                this.showToast(e?.message ?? 'خطا در درج بخش', 'error');
+            }
+        },
+        // Called by the shared section library AFTER it applied the canonical
+        // tree operation: persist the single pre-change snapshot.
+        recordStructuralHistory(type, operation, before, after, selectionBefore, selectionAfter) {
+            const snapshot = this._structuralBefore;
+            this._structuralBefore = null;
+            if (snapshot) this.pushHistorySnapshot(snapshot);
+        },
+        afterStructuralChange(operation, selectedId) {
+            const path = selectedId ? this.findBlockPath(selectedId) : null;
+            if (path) this.selectBlock(path);
+            this.isDirty = true;
+            this.autoSaveAndReload();
+        },
+        selectBlockById(nodeId) {
+            const path = nodeId ? this.findBlockPath(nodeId) : null;
+            this.selectBlock(path);
+        },
+
         // TB6: Template Library
         async openTemplateLibrary() {
             this.showTemplateLibrary = true;
@@ -5285,6 +5362,12 @@ confirmMotionSelect() {
             // TB3-S2: Initialize undo history with current state
             this.history = [JSON.parse(JSON.stringify(this.blocks))];
             this.historyIndex = 0;
+
+            // Shared theme-runtime structural services: the same
+            // CanvasTreeOperations/CanvasDocumentState the platform editor
+            // uses, adapted to this host's path-based selection.
+            this.treeOperations = new CanvasTreeOperations(BLOCK_SCHEMAS);
+            this.documentState = new CanvasDocumentState(this.blocks);
 
             if (this.currentPage === '__header__' || this.currentPage === '__footer__') {
                 this.showLeftSidebar = true;

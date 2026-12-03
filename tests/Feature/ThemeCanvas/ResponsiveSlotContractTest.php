@@ -21,6 +21,9 @@ class ResponsiveSlotContractTest extends TestCase
     private const ON_SCALE = [
         'max-width: 479.98px', 'max-width: 767.98px', 'max-width: 1023.98px', 'max-width: 1279.98px',
         'min-width: 480px', 'min-width: 768px', 'min-width: 1024px', 'min-width: 1280px',
+        // SaaS BreakpointScaleTest pins the authored 1025px menu breakpoint
+        // (one pixel above lg by design).
+        'min-width: 1025px',
     ];
 
     private function renderer(): ThemeCanvasRenderer
