@@ -9,6 +9,8 @@ use App\Http\Controllers\Front\PageController as FrontPageController;
 use App\Http\Controllers\Front\ThemeCanvasPageController;
 use App\Http\Controllers\Front\BlogController;
 use App\Http\Controllers\Front\ShopController;
+use App\Http\Controllers\Front\SaasPackagesController;
+use App\Http\Controllers\Admin\SaasPackageOrderController as AdminSaasPackageOrderController;
 use App\Http\Controllers\Front\ContactController;
 use App\Http\Controllers\Front\NewsletterController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
@@ -347,6 +349,15 @@ Route::middleware('install.check')->group(function () {
         Route::get('/shop/{slug}', [ShopController::class, 'show'])->name('shop.show');
     });
 
+    // ── پکیج‌ها و خدمات طراحی سایت (ماژول saas_packages) ───────────────────
+    // Entitlement is enforced inside the controller (404, not 403) so the
+    // route surface is invisible on sites without the module.
+    Route::get('/packages/payment/callback/{invoiceNumber}', [SaasPackagesController::class, 'callback'])->name('packages.callback');
+    Route::get('/packages/success', [SaasPackagesController::class, 'success'])->name('packages.success');
+    Route::get('/packages', [SaasPackagesController::class, 'index'])->name('packages.index');
+    Route::get('/packages/{slug}', [SaasPackagesController::class, 'show'])->name('packages.show');
+    Route::post('/packages/{slug}/order', [SaasPackagesController::class, 'order'])->middleware('throttle:20,1')->name('packages.order');
+
     // Canonical customer media is a core, site-scoped capability. It is
     // deliberately outside the license/module-gated admin group below.
     Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin', 'force.password.change'])->group(function () {
@@ -407,6 +418,14 @@ Route::middleware('install.check')->group(function () {
                 Route::resource('coupons', CouponController::class);
             });
         });
+
+        // Read-only inbox for orders created from this site's packages
+        // storefront. Order state is managed in the platform admin.
+        Route::middleware(['module:saas_packages'])->prefix('saas-packages')->name('saas-packages.')->group(function () {
+            Route::get('orders', [AdminSaasPackageOrderController::class, 'index'])->name('orders.index');
+            Route::get('orders/{orderNumber}', [AdminSaasPackageOrderController::class, 'show'])->name('orders.show');
+        });
+
         Route::middleware('permission:settings')->group(function () {
             Route::get('settings', [AdminSettingController::class, 'index'])->name('settings.index');
             Route::get('settings/maintenance-canvas', [AdminSettingController::class, 'maintenanceCanvas'])->name('settings.maintenance-canvas');

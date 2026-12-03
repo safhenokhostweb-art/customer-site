@@ -93,6 +93,9 @@ class ThemeCanvasRenderer extends BlockRenderer
             $type === 'module:shop_product_slider'
                 => $this->renderModuleProductSlider($props, $id),
 
+            $type === 'module:saas_packages_grid'
+                => $this->renderModuleSaasPackagesGrid($props, $id),
+
             $type === 'module:shop_categories'
                 => $this->renderModuleShopCategories($props, $id),
 
@@ -1829,6 +1832,122 @@ class ThemeCanvasRenderer extends BlockRenderer
             : $this->renderCarousel($cards, $id . '-track', (bool) ($props['autoplay'] ?? true), (int) ($props['interval'] ?? 5000), 'tb-category-slider', ['desktop' => $columns, 'tablet' => max(2, (int) round($columns / 2)), 'mobile' => 1]);
 
         return "<div id=\"tb-{$id}\" class=\"tb-section\"><div class=\"tb-container\">{$titleHtml}{$body}</div></div>";
+    }
+
+    /**
+     * Unified `saas_packages` catalogue block. Hidden entirely when the site
+     * has no active entitlement; live data comes from the platform tenant API.
+     */
+    protected function renderModuleSaasPackagesGrid(array $props, string $id): string
+    {
+        if (! SiteHelper::moduleEnabled('saas_packages')) {
+            return '';
+        }
+
+        $catalog = app(\App\Services\SaasPackages\SaasPackageClient::class)->catalog();
+        $categories = is_array($catalog['categories'] ?? null) ? $catalog['categories'] : [];
+
+        $filter = trim((string) ($props['category_slug'] ?? ''));
+        $limit = max(1, (int) ($props['limit'] ?? 6));
+        $columns = (string) ($props['columns'] ?? '3');
+        if (! in_array($columns, ['2', '3', '4'], true)) {
+            $columns = '3';
+        }
+
+        $showPrice = filter_var($props['show_price'] ?? true, FILTER_VALIDATE_BOOLEAN);
+        $showDiscount = filter_var($props['show_discount'] ?? true, FILTER_VALIDATE_BOOLEAN);
+        $showFeatures = filter_var($props['show_features'] ?? true, FILTER_VALIDATE_BOOLEAN);
+        $highlight = $this->escapeAttr($props['highlight_color'] ?? '#4f46e5');
+        $buttonText = $this->escape($props['button_text'] ?? 'ثبت سفارش');
+
+        $title = trim((string) ($props['title'] ?? ''));
+        $subtitle = trim((string) ($props['subtitle'] ?? ''));
+        $emptyText = $this->escape($props['empty_text'] ?? 'در حال حاضر پکیج فعالی وجود ندارد.');
+
+        $cards = [];
+        $seen = 0;
+
+        foreach ($categories as $category) {
+            if ($filter !== '' && ($category['slug'] ?? null) !== $filter) {
+                continue;
+            }
+
+            foreach (($category['packages'] ?? []) as $package) {
+                if (! is_array($package) || $seen >= $limit) {
+                    break 2;
+                }
+
+                $slug = (string) ($package['slug'] ?? '');
+                if ($slug === '') {
+                    continue;
+                }
+                $seen++;
+
+                $url = $this->escapeAttr(route('packages.show', $slug));
+                $pkgTitle = $this->escape($package['title'] ?? '');
+                $pkgSubtitle = $this->escape($package['subtitle'] ?? '');
+                $badge = $this->escape($package['badge_text'] ?? '');
+                $isFeatured = ! empty($package['is_featured']);
+                $border = $isFeatured ? "border:2px solid {$highlight};box-shadow:0 10px 28px rgba(79,70,229,.16);" : 'border:1px solid #e5e7eb;';
+
+                $priceHtml = '';
+                if ($showPrice) {
+                    $effective = (int) ($package['effective_price'] ?? $package['price'] ?? 0);
+                    $price = function_exists('price_fa') ? price_fa($effective) : number_format($effective) . ' تومان';
+                    $priceHtml = '<div style="font-size:1.3rem;font-weight:900;color:' . $highlight . ';margin:.25rem 0 .6rem">' . $this->escape($price) . '</div>';
+
+                    if ($showDiscount && ! empty($package['has_discount'])) {
+                        $old = (int) ($package['price'] ?? 0);
+                        $oldLabel = function_exists('price_fa') ? price_fa($old) : number_format($old) . ' تومان';
+                        $percent = (int) ($package['discount_percent'] ?? 0);
+                        $priceHtml = '<div style="display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 .6rem">'
+                            . '<span style="font-size:1.3rem;font-weight:900;color:' . $highlight . '">' . $this->escape($price) . '</span>'
+                            . '<span style="text-decoration:line-through;color:#9ca3af;font-size:.8rem">' . $this->escape($oldLabel) . '</span>'
+                            . '<span style="background:#dcfce7;color:#166534;font-size:.7rem;font-weight:800;padding:.1rem .45rem;border-radius:9999px">' . $percent . '٪</span>'
+                            . '</div>';
+                    }
+                }
+
+                $featuresHtml = '';
+                if ($showFeatures && ! empty($package['features']) && is_array($package['features'])) {
+                    $items = '';
+                    foreach (array_slice($package['features'], 0, 5) as $feature) {
+                        $items .= '<li style="position:relative;padding-right:1.2rem;font-size:.82rem;color:#4b5563;line-height:1.6;margin-bottom:.35rem">'
+                            . '<span style="position:absolute;right:0;color:#16a34a;font-weight:900">✓</span>'
+                            . $this->escape($feature) . '</li>';
+                    }
+                    $featuresHtml = '<ul style="list-style:none;padding:0;margin:.25rem 0 .9rem">' . $items . '</ul>';
+                }
+
+                $cards[] = '<article style="position:relative;display:flex;flex-direction:column;background:var(--tb-surface,#fff);' . $border . 'border-radius:1rem;padding:1.25rem">'
+                    . ($badge !== '' ? '<span style="position:absolute;top:-.6rem;right:1rem;background:' . $highlight . ';color:#fff;font-size:.68rem;font-weight:800;padding:.2rem .6rem;border-radius:9999px">' . $badge . '</span>' : '')
+                    . '<h3 style="margin:.2rem 0 .25rem;font-size:1.05rem;font-weight:800">' . $pkgTitle . '</h3>'
+                    . ($pkgSubtitle !== '' ? '<p style="margin:0 0 .4rem;color:#6b7280;font-size:.82rem;line-height:1.6">' . $pkgSubtitle . '</p>' : '')
+                    . $priceHtml
+                    . $featuresHtml
+                    . '<a href="' . $url . '" style="margin-top:auto;display:block;text-align:center;padding:.65rem .9rem;border-radius:.65rem;background:' . $highlight . ';color:#fff;text-decoration:none;font-weight:800;font-size:.85rem">' . $buttonText . '</a>'
+                    . '</article>';
+            }
+        }
+
+        $head = '';
+        if ($title !== '' || $subtitle !== '') {
+            $head .= '<div style="text-align:center;margin-bottom:1.25rem">';
+            if ($title !== '') {
+                $head .= '<h2 style="margin:0 0 .35rem;font-size:1.5rem;font-weight:900;color:var(--tb-text,#111827)">' . $this->escape($title) . '</h2>';
+            }
+            if ($subtitle !== '') {
+                $head .= '<p style="margin:0;color:var(--tb-text-muted,#6b7280);line-height:1.7">' . $this->escape($subtitle) . '</p>';
+            }
+            $head .= '</div>';
+        }
+
+        $body = $cards
+            ? '<div class="tb-grid tb-grid-cols-' . $columns . '" style="margin-top:1rem">' . implode('', $cards) . '</div>'
+            : '<div style="padding:2rem;text-align:center;border:1px dashed #cbd5e1;border-radius:.75rem;color:#64748b">' . $emptyText . '</div>';
+
+        return '<div id="tb-' . $this->escapeAttr($id) . '" class="tb-section tb-saas-packages-grid" dir="rtl">'
+            . '<div class="tb-container">' . $head . $body . '</div></div>';
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

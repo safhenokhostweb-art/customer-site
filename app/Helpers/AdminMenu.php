@@ -18,6 +18,7 @@ class AdminMenu
         'post_series' => 'مجموعه‌های مطالب',
         'posts' => 'مطالب وبلاگ',
         'products' => 'محصولات',
+        'saas_packages' => 'پکیج‌ها و خدمات طراحی سایت',
         'product_attributes' => 'ویژگی‌های فنی محصول',
         'shop_product_reviews' => 'نظرات خریداران (فروشگاه)',
         'product_categories' => 'دسته‌بندی محصولات',
@@ -157,6 +158,7 @@ class AdminMenu
         'post_series' => 'admin.post-series.index',
         'posts' => 'admin.posts.index',
         'products' => 'admin.products.index',
+        'saas_packages' => 'admin.saas-packages.orders.index',
         'product_attributes' => 'admin.product-attributes.index',
         'shop_product_reviews' => 'admin.shop-product-reviews.index',
         'product_categories' => 'admin.product-categories.index',
@@ -271,6 +273,7 @@ class AdminMenu
         'post_series' => 'admin.post-series.*',
         'posts' => 'admin.posts.*',
         'products' => 'admin.products.*',
+        'saas_packages' => 'admin.saas-packages.*',
         'product_attributes' => 'admin.product-attributes.*',
         'shop_product_reviews' => 'admin.shop-product-reviews.*',
         'product_categories' => 'admin.product-categories.*',
@@ -407,7 +410,7 @@ class AdminMenu
             'وبسایت' => ['pages', 'media', 'site_content', 'menu', 'theme_design', 'theme_marketplace', 'canvas_marketplace', 'theme_bundles', 'advanced_search'],
 
             // 3 ─ فروشگاه: سفارشات (اول)، محصولات، دسته‌بندی، ویژگی‌ها، نظرات، کوپن، قسطی، انبار
-            'فروشگاه' => ['orders', 'products', 'product_categories', 'product_attributes', 'shop_product_reviews', 'coupon', 'installments', 'inventory'],
+            'فروشگاه' => ['saas_packages', 'orders', 'products', 'product_categories', 'product_attributes', 'shop_product_reviews', 'coupon', 'installments', 'inventory'],
 
             // 4 ─ مالی: فاکتور (اول)، اشتراک، درگاه، حسابداری
             'مالی' => ['invoice', 'subscription', 'bank_gateway', 'accounting'],
@@ -677,6 +680,9 @@ class AdminMenu
         }
         if ($key === 'bank_gateway') {
             return true; // درگاه پرداخت همیشه در منو نمایش داده می‌شود
+        }
+        if ($key === 'saas_packages') {
+            return SiteHelper::moduleEnabled('saas_packages');
         }
         $moduleMap = self::getStaticModuleSlugMap();
         if (isset($moduleMap[$key])) {

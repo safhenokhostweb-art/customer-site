@@ -298,4 +298,41 @@ class PlatformApiService
         [$licenseKey] = $this->resolveTenantCredentials();
         return ! empty($this->baseUrl) && (! empty($this->token) || ! empty($licenseKey));
     }
+
+    // ── Unified website-design packages (saas_packages) ─────────────────────
+
+    public function saasPackagesCatalog(): array
+    {
+        try {
+            $response = $this->tenantGet('/api/tenant/saas-packages');
+            return $response->ok() ? ($response->json() ?? []) : [];
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('saas-packages: catalogue fetch failed', ['error' => $e->getMessage()]);
+            return [];
+        }
+    }
+
+    public function createSaasPackageOrder(array $payload): array
+    {
+        try {
+            $response = $this->tenantPost('/api/tenant/saas-packages/orders', $payload);
+            $json = $response->json() ?? [];
+
+            return is_array($json) ? $json : [];
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('saas-packages: order submit failed', ['error' => $e->getMessage()]);
+            return ['error' => 'connection_failed', 'message' => 'ارتباط با پلتفرم برقرار نشد.'];
+        }
+    }
+
+    public function saasPackageOrders(): array
+    {
+        try {
+            $response = $this->tenantGet('/api/tenant/saas-packages/orders');
+            return $response->ok() ? ($response->json('orders') ?? []) : [];
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('saas-packages: orders fetch failed', ['error' => $e->getMessage()]);
+            return [];
+        }
+    }
 }

@@ -124,6 +124,16 @@ return [
             'default' => false,
             'enabled' => env('MODULE_MENU_ENABLED', false),
         ],
+        // Owner-site commercial catalogue. Licence/entitlement remains the
+        // authority for every non-owner tenant (SiteHelper::moduleEnabled
+        // reads the platform projection); the env flag only enables the
+        // owner storefront (safhenokhost.ir) by default.
+        'saas_packages' => [
+            'name' => 'پکیج‌ها و خدمات طراحی سایت',
+            'env' => 'MODULE_SAAS_PACKAGES_ENABLED',
+            'default' => true,
+            'enabled' => env('MODULE_SAAS_PACKAGES_ENABLED', true),
+        ],
     ],
 
 ];

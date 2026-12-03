@@ -573,6 +573,9 @@
                             <a href="{{ route('shop.index') }}" class="nav-link {{ request()->routeIs('shop.*') ? 'font-semibold' : '' }}">فروشگاه</a>
                             <a href="{{ route('shop.cart') }}" class="nav-link flex items-center gap-1">سبد خرید</a>
                         @endif
+                        @if(\App\Helpers\SiteHelper::moduleEnabled('saas_packages'))
+                            <a href="{{ route('packages.index') }}" class="nav-link {{ request()->routeIs('packages.*') ? 'font-semibold' : '' }}">پکیج‌های طراحی سایت</a>
+                        @endif
                         @if(\App\Helpers\SiteHelper::isOwnerSite())
                             <a href="{{ route('platform-products.index') }}" class="nav-link {{ request()->routeIs('platform-products.*') ? 'font-semibold' : '' }}">خرید لایسنس و ماژول</a>
                         @endif
@@ -616,6 +619,9 @@
                     @if(\App\Helpers\SiteHelper::shopEnabled())
                         <a href="{{ route('shop.index') }}" class="py-2 block">فروشگاه</a>
                         <a href="{{ route('shop.cart') }}" class="py-2 block">سبد خرید</a>
+                    @endif
+                    @if(\App\Helpers\SiteHelper::moduleEnabled('saas_packages'))
+                        <a href="{{ route('packages.index') }}" class="py-2 block">پکیج‌های طراحی سایت</a>
                     @endif
                     @if(\App\Helpers\SiteHelper::moduleEnabled('advanced_search'))
                         <a href="{{ route('search.index') }}" class="py-2 block">جستجو</a>
