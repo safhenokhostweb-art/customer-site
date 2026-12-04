@@ -44,9 +44,11 @@ class HeaderCtaStyleContractTest extends TestCase
         $css = (string) $out['style'];
         $set = (array) $out['set'];
 
+        // Equal start/end stops are the flat colour (the adapter writes the
+        // authored background to all three); only a real two-stop gradient
+        // keeps the stop variables, so the flat control is never masked.
         $expected = [
-            'cta-bg-start' => '--tb-hdr-cta-bg-start:#4f46e5',
-            'cta-bg-end' => '--tb-hdr-cta-bg-end:#4f46e5',
+            'cta-bg' => '--tb-hdr-cta-bg:#4f46e5',
             'cta-color' => '--tb-hdr-cta-color:#ffffff',
             'cta-color-hover' => '--tb-hdr-cta-color-hover:#fde68a',
             'cta-bg-hover' => '--tb-hdr-cta-bg-hover:#4338ca',
@@ -59,8 +61,11 @@ class HeaderCtaStyleContractTest extends TestCase
             $this->assertStringContainsString($declaration, $css, $name . ' is emitted');
         }
 
-        // Radius and the spacing controls feed unconditioned variables with a
-        // stylesheet fallback, so they are emitted without a gate class.
+        // Radius and spacing are gated now too (a converted header's scoped
+        // custom_css would otherwise outrank their sheet rules).
+        $this->assertContains('cta-radius', $set);
+        $this->assertContains('cta-pad-inline', $set);
+        $this->assertContains('cta-pad-block', $set);
         $this->assertStringContainsString('--tb-hdr-cta-radius:16px', $css);
         $this->assertStringContainsString('--tb-hdr-cta-pad-inline:32px', $css);
         $this->assertStringContainsString('--tb-hdr-cta-pad-block:12px', $css);
@@ -85,7 +90,7 @@ class HeaderCtaStyleContractTest extends TestCase
         $this->assertNotSame($before, $after, 'the stylesheet follows the controls');
         $this->assertStringContainsString('--tb-hdr-cta-radius:4px', (string) $after);
         $this->assertStringContainsString('--tb-hdr-cta-pad-inline:10px', (string) $after);
-        $this->assertStringContainsString('--tb-hdr-cta-bg-start:#10b981', (string) $after);
+        $this->assertStringContainsString('--tb-hdr-cta-bg:#10b981', (string) $after);
         $this->assertStringContainsString('--tb-hdr-cta-radius:16px', (string) $before);
     }
 

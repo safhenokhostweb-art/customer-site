@@ -109,7 +109,9 @@ class HeaderGlassNimbusRuntimeTest extends TestCase
 
     public function test_customer_inspector_strips_glass_fields_without_the_exact_grant(): void
     {
-        $fields = ['cta_color_start', 'cta_color_end', 'ink_color', 'backdrop_blur', 'glass_bg_opacity', 'glass_floating_top', 'glass_shadow'];
+        // ADR-091: the CTA gradient stops are universal Style-tab props, not
+        // glass-only fields; they stay visible without the glass grant.
+        $fields = ['ink_color', 'backdrop_blur', 'glass_bg_opacity', 'glass_floating_top', 'glass_shadow'];
         $definition = ['schema' => SharedHeaderSchema::schema()];
         $denied = InspectorFieldRegistry::normalizeDefinition($definition, SiteAssetEntitlements::none());
         $granted = InspectorFieldRegistry::normalizeDefinition(

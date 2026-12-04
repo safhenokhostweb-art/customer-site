@@ -3297,26 +3297,16 @@ function canvasEditor() {
         },
         _repeaterKeyMap: new WeakMap(),
         repeaterItemKey(item, index) {
-            if (item && typeof item === 'object') {
-                if (typeof item._uid === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(item._uid)) {
-                    return item._uid;
-                }
-                if (typeof item._id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(item._id)) {
-                    try { item._uid = item._id; } catch (_) {}
-                    return item._id;
-                }
-                if (this._repeaterKeyMap.has(item)) {
-                    return this._repeaterKeyMap.get(item);
-                }
-                const id = this.newRepeaterId();
-                this._repeaterKeyMap.set(item, id);
-                try {
-                    item._uid = id;
-                    item._id = id;
-                } catch (_) {}
-                return id;
-            }
-            return `idx_${index}`;
+            // One key contract for both editors (theme-runtime
+            // canvas-controls.js): `_id` first, `_uid` as the legacy fallback,
+            // then a positional key. The previous tenant-only version preferred
+            // `_uid` and mutated the item during render, so duplicating an item
+            // produced two identical keys — Alpine's x-for threw and the whole
+            // Content tab collapsed.
+            const controls = window.CanvasControls;
+            if (controls?.repeaterItemKey) return controls.repeaterItemKey(item, index);
+            const id = item && typeof item === 'object' ? (item._id ?? item._uid) : undefined;
+            return typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id) ? id : `legacy-${index}`;
         },
         addStructuredItem(propKey, schemaDef) {
             const item = this.newRepeaterItem(schemaDef?.fields);
@@ -3325,8 +3315,15 @@ function canvasEditor() {
         duplicateStructuredItem(propKey, itemIndex, schemaDef) {
             const items = this.structuredItems(propKey, schemaDef).map(item => ({ ...item }));
             if (!items[itemIndex]) return;
-            const duplicate = JSON.parse(JSON.stringify(items[itemIndex]));
-            duplicate._id = this.newRepeaterId();
+            const controls = window.CanvasControls;
+            const duplicate = controls?.cloneRepeaterItem
+                ? controls.cloneRepeaterItem(items[itemIndex], () => this.newRepeaterId())
+                : CanvasListPath.cloneWithFreshIds(items[itemIndex], () => this.newRepeaterId());
+            if (CanvasListPath.isItem(duplicate)) {
+                const id = this.newRepeaterId();
+                duplicate._id = id;
+                duplicate._uid = id;
+            }
             items.splice(itemIndex + 1, 0, duplicate);
             this.persistStructuredItems(propKey, schemaDef, items, true);
         },
