@@ -3256,6 +3256,15 @@ function canvasEditor() {
             return !!(BLOCK_SCHEMAS[type]?.is_container);
         },
         structuredItems(propKey, schemaDef) {
+            // ADR-091: always a plain indexed array of item objects, whatever
+            // was stored (JSON string, scalar list, associative array). The
+            // Inspector's x-for throws on anything else and the whole Content
+            // tab disappears with it.
+            const controls = window.CanvasControls;
+            const def = schemaDef ?? this.selectedSchema?.[propKey];
+            if (controls?.repeaterItems) {
+                return controls.repeaterItems(this.selectedBlock?.props?.[propKey], def);
+            }
             const raw = this.selectedBlock?.props?.[propKey];
             if (Array.isArray(raw)) return raw;
             if (typeof raw !== 'string' || raw.trim() === '') return [];
