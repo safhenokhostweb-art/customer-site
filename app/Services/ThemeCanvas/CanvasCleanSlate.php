@@ -60,14 +60,43 @@ class CanvasCleanSlate
     }
 
     /**
-     * The empty canvas: one blank home page, no header, no footer. Only the
-     * locale and ownership flags of the platform starter document are kept.
+     * The empty canvas: one blank home page with a basic base header and no footer.
+     * Only the locale and ownership flags of the platform starter document are kept.
      */
     public static function baselineDocument(): array
     {
         return [
             'global_styles' => ['chrome_owner' => 'theme', 'locale' => 'fa', 'direction' => 'rtl', 'presentation_css_owner' => 'platform'],
-            'header_blocks' => [],
+            'header_blocks' => [[
+                'id' => 'base-header',
+                'type' => 'nav_header',
+                'props' => [
+                    'header_skin' => 'default',
+                    'logo_text' => 'برند شما',
+                    'logo_url' => '/',
+                    'nav_links' => [
+                        ['label' => 'صفحه اصلی', 'url' => '/', 'icon' => 'home'],
+                        ['label' => 'فروشگاه', 'url' => '/shop', 'icon' => 'shopping-bag'],
+                        ['label' => 'تخفیف‌ها', 'url' => '/offers', 'icon' => 'tag'],
+                        ['label' => 'وبلاگ', 'url' => '/blog', 'icon' => 'book-open'],
+                        ['label' => 'تماس با ما', 'url' => '/contact', 'icon' => 'phone'],
+                    ],
+                    'cta_text' => 'شروع خرید',
+                    'cta_url' => '#',
+                    'cta2_text' => 'ورود',
+                    'cta2_url' => '#',
+                    'social_links' => [
+                        ['network' => 'instagram', 'url' => 'https://instagram.com/example', 'label' => 'اینستاگرام'],
+                        ['network' => 'telegram', 'url' => 'https://t.me/example', 'label' => 'تلگرام'],
+                        ['network' => 'eitaa', 'url' => 'https://eitaa.com/example', 'label' => 'ایتا'],
+                    ],
+                    'show_search' => true,
+                    'show_cart' => true,
+                    'show_account' => true,
+                    'sticky' => true,
+                    'search_placeholder' => 'جستجو در محصولات...',
+                ],
+            ]],
             'footer_blocks' => [],
             'pages' => [
                 'home'           => ['title' => 'صفحه اصلی', 'slug' => '', 'is_home' => true, 'blocks' => []],

@@ -395,4 +395,26 @@ class HeaderStyleService
 
         return $props;
     }
+
+    /**
+     * Save the current live-editor header style as a grantable CanvasHeaderPreset
+     * on the platform.
+     *
+     * @param array{
+     *   title: string,
+     *   slug: string,
+     *   base_skin: 'default'|'glass_nimbus'|'curved',
+     *   blocks: array,
+     *   access_type?: 'free'|'paid',
+     *   price?: int,
+     *   category_label?: string,
+     *   preview_image?: string,
+     *   scope?: 'general'|'solar_industry'|'safhenokhost'
+     * } $data
+     * @return array{success: bool, message?: string, preset?: array}
+     */
+    public function saveAsAsset(array $data): array
+    {
+        return $this->platform->createHeaderFromEditor($data);
+    }
 }

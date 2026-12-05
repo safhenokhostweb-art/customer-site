@@ -70,6 +70,31 @@ class PlatformApiService
         return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
     }
 
+    /**
+     * POST /api/canvas-marketplace/headers/create-from-editor
+     *
+     * Register a live-editor header style as a grantable CanvasHeaderPreset
+     * on the platform.
+     *
+     * @param array{
+     *   title: string,
+     *   slug: string,
+     *   base_skin: 'default'|'glass_nimbus'|'curved',
+     *   blocks: array,
+     *   access_type?: 'free'|'paid',
+     *   price?: int,
+     *   category_label?: string,
+     *   preview_image?: string,
+     *   scope?: 'general'|'solar_industry'|'safhenokhost'
+     * } $data
+     * @return array{success: bool, message?: string, preset?: array}
+     */
+    public function createHeaderFromEditor(array $data): array
+    {
+        $resp = $this->tenantPost('/api/canvas-marketplace/headers/create-from-editor', $data);
+        return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
+    }
+
     public function marketplaceThemes(): array
     {
         $resp = $this->tenantGet('/api/theme-marketplace');

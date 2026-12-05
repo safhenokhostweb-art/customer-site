@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Illuminate\Validation\Rule;
 use SaaSPlatform\ThemeRuntime\Access\AssetRef;
 use SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements;
 use SaaSPlatform\ThemeRuntime\Header\HeaderStyleCatalog;
@@ -424,5 +425,37 @@ class CanvasMarketplaceController extends Controller
         ];
 
         return $themeData;
+    }
+
+    /** POST /admin/canvas-marketplace/save-as-asset */
+    public function saveHeaderAsAsset(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:191',
+            'slug' => 'required|string|max:100',
+            'base_skin' => ['required', 'string', Rule::in(['default', 'glass_nimbus', 'curved'])],
+            'blocks' => 'required|array|min:1',
+            'access_type' => ['sometimes', Rule::in(['free', 'paid'])],
+            'price' => 'nullable|required_if:access_type,paid|numeric|min:0',
+            'category_label' => 'nullable|string|max:100',
+            'preview_image' => 'nullable|string|max:255',
+            'scope' => ['sometimes', Rule::in(['general', 'solar_industry', 'safhenokhost'])],
+        ]);
+
+        try {
+            $result = $this->headerStyles->saveAsAsset($data);
+            return response()->json($result);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'خطا در ثبت قالب هدر: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 }
