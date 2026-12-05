@@ -23,6 +23,13 @@
     showAllChangesModal: false,
     showPreviewModal: false,
     selectedPreview: null,
+    showHeaderPreviewModal: false,
+    headerPreview: null,
+    headerPreviewDevice: 'desktop',
+    headerPreviewTheme: 'light',
+    headerPreviewUrl: '',
+    headerApplyError: '',
+    headerPreviewBase: '{{ route('admin.canvas-marketplace.preview') }}',
     openChangelog(item) {
         this.selectedChangelog = item;
         this.showChangelogModal = true;
@@ -30,6 +37,62 @@
     openPreview(item) {
         this.selectedPreview = item;
         this.showPreviewModal = true;
+    },
+    openHeaderPreview(item) {
+        this.headerPreview = item;
+        this.headerPreviewDevice = 'desktop';
+        this.headerPreviewTheme = 'light';
+        this.headerApplyError = '';
+        this.refreshHeaderPreview();
+        this.showHeaderPreviewModal = true;
+    },
+    refreshHeaderPreview() {
+        if (!this.headerPreview?.slug) return;
+        var params = new URLSearchParams({
+            kind: 'header',
+            slug: this.headerPreview.slug,
+            device: this.headerPreviewDevice,
+            theme: this.headerPreviewTheme
+        });
+        this.headerPreviewUrl = this.headerPreviewBase + '?' + params.toString();
+    },
+    setHeaderPreviewDevice(device) {
+        this.headerPreviewDevice = device;
+        this.refreshHeaderPreview();
+    },
+    setHeaderPreviewTheme(theme) {
+        this.headerPreviewTheme = theme;
+        this.refreshHeaderPreview();
+    },
+    scrollHeaderPreview() {
+        var frame = document.getElementById('header-preview-frame');
+        if (!frame || !frame.contentWindow) return;
+        var win = frame.contentWindow;
+        win.scrollTo({ top: Math.max(win.innerHeight * 1.15, 640), behavior: 'smooth' });
+    },
+    async applyHeaderPreview() {
+        if (!this.headerPreview?.slug) return;
+        this.headerApplyError = '';
+        var token = document.querySelector('meta[name=csrf-token]')?.content || '{{ csrf_token() }}';
+        try {
+            var response = await fetch('{{ route('admin.canvas-marketplace.apply-header-style') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': token
+                },
+                body: JSON.stringify({ asset_kind: 'header', asset_key: this.headerPreview.slug })
+            });
+            var data = await response.json();
+            if (response.ok && data.success) {
+                window.location = data.redirect_url || '{{ route('admin.theme-design.canvas-edit', ['page' => '__header__']) }}';
+                return;
+            }
+            this.headerApplyError = data.message || 'اعمال پوسته انجام نشد.';
+        } catch (e) {
+            this.headerApplyError = 'ارتباط با سرور برقرار نشد.';
+        }
     }
 }">
 
@@ -385,6 +448,20 @@
                             <div>کامپوننت زیربنایی: <code class="text-indigo-600 font-mono">{{ $item['component_alias'] ?? 'nav_header' }}</code></div>
                             <div>امکان استفاده مستقیم در بخش Header تمام صفحات Canvas</div>
                         </div>
+
+                        <button type="button"
+                                @click="openHeaderPreview({{ json_encode([
+                                    'title' => $item['title'] ?? '',
+                                    'slug' => $item['slug'] ?? '',
+                                    'category_label' => $item['category_label'] ?? '',
+                                    'access_type' => $item['access_type'] ?? 'free',
+                                    'price' => $item['price'] ?? 0,
+                                    'is_granted' => !empty($item['is_granted']),
+                                ]) }})"
+                                class="w-full py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition flex items-center justify-center gap-1.5">
+                            <x-core-ui::icon name="eye" class="w-4 h-4" />
+                            <span>پیش‌نمایش زنده</span>
+                        </button>
                     </div>
 
                     {{-- Card Footer --}}
@@ -732,6 +809,104 @@
             @endforelse
         </div>
     @endif
+
+    {{-- Live Header Preview Modal (ADR-091) --}}
+    <div x-show="showHeaderPreviewModal" x-cloak data-testid="header-preview-modal"
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4"
+         @keydown.escape.window="showHeaderPreviewModal = false">
+        <div class="bg-white rounded-2xl max-w-6xl w-full p-5 shadow-2xl border border-gray-100 space-y-4"
+             @click.outside="showHeaderPreviewModal = false">
+            <div class="flex items-center justify-between gap-3 border-b border-gray-100 pb-3">
+                <div>
+                    <h3 class="text-base font-bold text-gray-900" x-text="headerPreview?.title"></h3>
+                    <p class="text-xs text-gray-500 mt-0.5">
+                        <span x-text="headerPreview?.category_label"></span>
+                        <span class="font-mono" dir="ltr" x-text="headerPreview?.slug"></span>
+                    </p>
+                </div>
+                <button type="button" @click="showHeaderPreviewModal = false"
+                        class="text-gray-400 hover:text-gray-600 text-lg leading-none cursor-pointer">×</button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-gray-50 border border-gray-100 rounded-xl p-3">
+                <div class="flex items-center gap-1 rounded-lg bg-white border border-gray-200 p-1">
+                    <button type="button" @click="setHeaderPreviewDevice('desktop')"
+                            :class="headerPreviewDevice === 'desktop' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
+                            class="px-3 py-1.5 rounded-md text-xs font-bold transition">دسکتاپ ۱۴۴۰</button>
+                    <button type="button" @click="setHeaderPreviewDevice('tablet')"
+                            :class="headerPreviewDevice === 'tablet' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
+                            class="px-3 py-1.5 rounded-md text-xs font-bold transition">تبلت ۷۶۸</button>
+                    <button type="button" @click="setHeaderPreviewDevice('mobile')" data-testid="header-preview-device-mobile"
+                            :class="headerPreviewDevice === 'mobile' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
+                            class="px-3 py-1.5 rounded-md text-xs font-bold transition">موبایل ۳۹۰</button>
+                </div>
+
+                <div class="flex items-center gap-1 rounded-lg bg-white border border-gray-200 p-1">
+                    <button type="button" @click="setHeaderPreviewTheme('light')"
+                            :class="headerPreviewTheme === 'light' ? 'bg-slate-900 text-white' : 'text-gray-600 hover:bg-gray-100'"
+                            class="px-3 py-1.5 rounded-md text-xs font-bold transition">روشن</button>
+                    <button type="button" @click="setHeaderPreviewTheme('dark')" data-testid="header-preview-theme-dark"
+                            :class="headerPreviewTheme === 'dark' ? 'bg-slate-900 text-white' : 'text-gray-600 hover:bg-gray-100'"
+                            class="px-3 py-1.5 rounded-md text-xs font-bold transition">تیره</button>
+                </div>
+
+                <button type="button" @click="scrollHeaderPreview()"
+                        class="px-3 py-2 rounded-lg bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 text-xs font-bold transition">
+                    تست اسکرول
+                </button>
+            </div>
+
+            <div class="rounded-xl overflow-hidden bg-slate-100 border border-gray-200 flex justify-center">
+                <iframe id="header-preview-frame" data-testid="header-preview-frame"
+                        :src="headerPreviewUrl"
+                        :style="'width:' + (headerPreviewDevice === 'mobile' ? '390px' : (headerPreviewDevice === 'tablet' ? '768px' : '100%')) + ';height:70vh;max-width:100%'"
+                        class="bg-white"
+                        title="پیش‌نمایش زنده هدر"
+                        loading="eager"
+                        referrerpolicy="same-origin"></iframe>
+            </div>
+
+            <p x-show="headerApplyError" x-text="headerApplyError" class="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
+                <p class="text-xs text-gray-500">
+                    پیش‌نمایش فقط‌خواندنی است. اعمال روی هدر پایه، محتوای فعلی شما را حفظ می‌کند و یک نسخه قابل بازگردانی ثبت می‌شود.
+                </p>
+                <div class="flex items-center gap-2">
+                    <template x-if="headerPreview?.is_granted">
+                        <button type="button" @click="applyHeaderPreview()"
+                                class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition">
+                            اعمال روی هدر پایه
+                        </button>
+                    </template>
+                    <template x-if="!headerPreview?.is_granted && headerPreview?.access_type === 'free'">
+                        <form method="POST" action="{{ route('admin.canvas-marketplace.claim') }}">
+                            @csrf
+                            <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_HEADER }}">
+                            <input type="hidden" name="asset_key" :value="headerPreview?.slug">
+                            <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition">
+                                دریافت دسترسی
+                            </button>
+                        </form>
+                    </template>
+                    <template x-if="!headerPreview?.is_granted && headerPreview?.access_type !== 'free'">
+                        <form method="POST" action="{{ route('admin.canvas-marketplace.purchase') }}">
+                            @csrf
+                            <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_HEADER }}">
+                            <input type="hidden" name="asset_key" :value="headerPreview?.slug">
+                            <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition">
+                                خرید و فعال‌سازی
+                            </button>
+                        </form>
+                    </template>
+                    <button type="button" @click="showHeaderPreviewModal = false"
+                            class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition">
+                        بستن
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     {{-- Template Preview Modal --}}
     <div x-show="showPreviewModal" x-cloak

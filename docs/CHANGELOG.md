@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### ADR-092 — Header Marketplace Live Preview & Non-Destructive Apply (2026-12-05)
+
+- Added read-only `GET /admin/canvas-marketplace/preview` for header assets with canonical `theme-runtime` rendering, demo content, desktop/tablet/mobile widths, light/dark and a watermark for paid ungranted assets.
+- Added the marketplace live-preview modal and device/theme/scroll toolbar, plus `POST /admin/canvas-marketplace/apply-header-style` and `POST /admin/canvas-marketplace/header-style-defaults`.
+- Applying a style now merges only allow-listed visual props into the existing `nav_header`, preserves authored logo/nav/CTA/social/menu content, records a draft revision snapshot, and redirects to the live editor header zone.
+- The tenant editor's «پوسته ظاهری هدر» change now pulls server-approved defaults and sets the style/preset key without replacing content.
+
 ### Wave 8.0b — Audit coverage closeout (customer-site) — ۱۴۰۵/۰۲/۲۴
 
 - ثبت `blog.post_published` و `blog.post_scheduled` در `admin_activity_log` از `Admin\PostController` هنگام انتشار/زمان‌بندی.

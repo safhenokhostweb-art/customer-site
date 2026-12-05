@@ -512,9 +512,12 @@ Route::middleware('install.check')->group(function () {
             // Canvas Asset Marketplace & Licensing
             Route::prefix('canvas-marketplace')->name('canvas-marketplace.')->group(function () {
                 Route::get('/', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'index'])->name('index');
+                Route::get('/preview', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'previewHeader'])->name('preview');
                 Route::post('/claim', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'claim'])->name('claim');
                 Route::post('/purchase', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'purchase'])->name('purchase');
                 Route::post('/apply-template', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'applyTemplate'])->name('apply-template');
+                Route::post('/apply-header-style', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'applyHeaderStyle'])->name('apply-header-style');
+                Route::post('/header-style-defaults', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'headerStyleDefaults'])->name('header-style-defaults');
             });
 
             // Theme Bundles (GAP-010)

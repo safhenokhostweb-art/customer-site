@@ -71,6 +71,7 @@ class CanvasMarketplaceTest extends TestCase
             'headers' => [],
             'motions' => [],
         ]);
+        $platform->shouldReceive('paidTemplatesCatalog')->once()->andReturn(['templates' => []]);
 
         $response = $this->actingAs($admin)->get(route('admin.canvas-marketplace.index'));
         $response->assertOk();
@@ -152,6 +153,7 @@ class CanvasMarketplaceTest extends TestCase
         $platform->shouldReceive('canvasMarketplaceAssets')->twice()->andReturn([
             'buttons' => [], 'icons' => [], 'headers' => [], 'motions' => []
         ]);
+        $platform->shouldReceive('paidTemplatesCatalog')->twice()->andReturn(['templates' => []]);
 
         // Success return
         $resSuccess = $this->actingAs($admin)->get(route('admin.canvas-marketplace.index', ['payment' => 'success', 'ref' => 'REF12345']));

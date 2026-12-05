@@ -209,6 +209,49 @@ class ThemeInstanceRevisionService
     }
 
     /**
+     * Record an immutable DRAFT snapshot without changing the live theme.
+     *
+     * This is for preview/apply operations that mutate only
+     * `canvas_draft_data` (for example applying a purchased header style).
+     * The active theme and `active_theme_revision_id` are deliberately left
+     * untouched; the snapshot exists so the customer can later restore the
+     * exact pre-apply draft through the normal revision history.
+     *
+     * @param  array<string, mixed>  $themeData
+     * @param  array<string, mixed>  $context
+     */
+    public function recordDraftSnapshot(array $themeData, array $context = []): ?ThemeInstanceRevision
+    {
+        if (! Schema::hasTable('theme_instance_revisions')) {
+            return null;
+        }
+
+        $identifier = (string) ($context['theme_identifier'] ?? $this->currentIdentifier());
+        $themeName = (string) ($context['theme_name'] ?? Setting::get('active_canvas_theme_name', ''));
+
+        return DB::transaction(function () use ($themeData, $context, $identifier, $themeName) {
+            $nextNumber = (int) ThemeInstanceRevision::where('theme_identifier', $identifier)
+                ->lockForUpdate()
+                ->max('revision_number') + 1;
+
+            return ThemeInstanceRevision::create([
+                'theme_identifier' => $identifier,
+                'source_theme_id' => Setting::get('active_canvas_theme_id'),
+                'source_theme_version' => null,
+                'source_release_id' => null,
+                'revision_number' => $nextNumber,
+                'type' => ThemeInstanceRevision::TYPE_CUSTOMER_EDIT,
+                'theme_data' => $themeData,
+                'metadata' => array_merge([
+                    'theme_name' => $themeName,
+                    'draft_snapshot' => true,
+                ], $context['metadata'] ?? []),
+                'created_by' => auth()->id(),
+            ]);
+        });
+    }
+
+    /**
      * Locate and index demo assets for any given theme slug (e.g. solar-industry -> solar-assets)
      */
     public function indexThemeStaticAssetsForSlug(string $themeSlug): int

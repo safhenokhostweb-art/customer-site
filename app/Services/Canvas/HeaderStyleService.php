@@ -1,0 +1,398 @@
+<?php
+
+namespace App\Services\Canvas;
+
+use App\Helpers\SiteHelper;
+use App\Models\Setting;
+use App\Services\AssetProvisioning\AssetEntitlementClient;
+use App\Services\BuilderLayoutService;
+use App\Services\PlatformApiService;
+use App\Services\ThemeCanvas\ThemeInstanceRevisionService;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use SaaSPlatform\ThemeRuntime\Header\HeaderStyleCatalog;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * ADR-091: server-side preview and non-destructive style application for
+ * header presets purchased or granted from the platform.
+ *
+ * One service owns both operations so the marketplace iframe, the editor's
+ * skin switch and the "apply to base header" action all read the same
+ * catalog, the same allow-list and the same merge rules. No client-supplied
+ * block tree is ever trusted here.
+ */
+class HeaderStyleService
+{
+    public function __construct(
+        private readonly PlatformApiService $platform,
+        private readonly AssetEntitlementClient $entitlements,
+        private readonly BuilderLayoutService $layout,
+        private readonly ThemeInstanceRevisionService $revisions,
+        private readonly CanvasAssetChangeSyncService $changes,
+    ) {}
+
+    /** @return array<string, mixed>|null */
+    public function catalogHeader(string $slug): ?array
+    {
+        $catalog = $this->platform->canvasMarketplaceAssets();
+        foreach (($catalog['headers'] ?? []) as $item) {
+            if (is_array($item) && (string) ($item['slug'] ?? '') === $slug) {
+                return $item;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Preview blocks with attractive demo defaults and the purchased style
+     * applied in memory only. This method never writes.
+     *
+     * @param  array<string, mixed>  $item
+     * @return list<array<string, mixed>>
+     */
+    public function preparePreviewBlocks(array $item, string $theme = 'light'): array
+    {
+        $slug = (string) ($item['slug'] ?? '');
+        $catalogStyle = $slug !== '' ? HeaderStyleCatalog::find($slug) : null;
+        $itemStyleKey = is_array($catalogStyle) ? (string) $catalogStyle['key'] : null;
+
+        $blocks = is_array($item['blocks'] ?? null) ? $item['blocks'] : [];
+        if ($blocks === []) {
+            $blocks = [[
+                'id' => 'marketplace-preview-header',
+                'type' => 'nav_header',
+                'props' => [],
+            ]];
+        }
+
+        foreach ($blocks as $index => $block) {
+            if (! is_array($block)) {
+                continue;
+            }
+            $type = (string) ($block['type'] ?? '');
+            if (! in_array($type, ['nav_header', 'header_glass_nimbus', 'header_modern_v1'], true)) {
+                continue;
+            }
+
+            $props = is_array($block['props'] ?? null) ? $block['props'] : [];
+            $styleKey = HeaderStyleCatalog::normalizeStyleKey($props);
+            if ($styleKey === 'default' && $itemStyleKey !== null) {
+                $styleKey = $itemStyleKey;
+            }
+
+            $defaults = HeaderStyleCatalog::fullDefaultProps($styleKey);
+            $props = array_merge($defaults, $props);
+            $props = $this->withDemoContent($props, $styleKey, $theme);
+            $props['header_skin'] = $styleKey;
+            if (empty($props['_preset_slug']) && $slug !== '') {
+                $props['_preset_slug'] = $slug;
+            }
+
+            $blocks[$index]['type'] = 'nav_header';
+            $blocks[$index]['props'] = $props;
+        }
+
+        return array_values($blocks);
+    }
+
+    /**
+     * Apply a purchased/granted style to the canonical header block in the
+     * customer's draft. Only allow-listed keys are merged; logo, nav links,
+     * CTA copy, social links and menu source are preserved.
+     *
+     * @return array<string, mixed>
+     */
+    public function apply(string $keyOrSlug, ?int $actorId = null): array
+    {
+        $style = HeaderStyleCatalog::find($keyOrSlug);
+        if ($style === null || ! HeaderStyleCatalog::isSelectable((string) $style['key'])) {
+            throw ValidationException::withMessages([
+                'asset_key' => 'این استایل هدر قابل اعمال نیست یا بازنشسته شده است.',
+            ]);
+        }
+
+        $styleKey = (string) $style['key'];
+        $site = $this->entitlements->current();
+        if (! HeaderStyleCatalog::isAllowed($styleKey, $site)) {
+            throw new AuthorizationException('این استایل برای سایت شما فعال نیست.');
+        }
+
+        $item = $this->catalogHeader((string) $style['asset_slug']);
+        if ($item === null) {
+            throw new NotFoundHttpException('دارایی هدر در کاتالوگ پلتفرم یافت نشد.');
+        }
+
+        $themeData = $this->currentThemeData();
+        if ($themeData === []) {
+            throw new NotFoundHttpException('قالب Canvas یافت نشد.');
+        }
+        $beforeThemeData = $themeData;
+
+        [$blocks, $variantIndex] = $this->headerBlocksForDraft($themeData);
+        $beforeBlocks = $blocks;
+
+        $navIndex = $this->navHeaderIndex($blocks);
+        $presetProps = $this->presetNavProps($item);
+        $defaults = HeaderStyleCatalog::defaultProps($styleKey);
+        $presetPatch = HeaderStyleCatalog::filterPatch($presetProps, $styleKey);
+
+        if ($navIndex === null) {
+            $props = HeaderStyleCatalog::fullDefaultProps($styleKey);
+            $blocks[] = [
+                'id' => 'header-style-' . substr(sha1($styleKey . microtime(true)), 0, 10),
+                'type' => 'nav_header',
+                'props' => $props,
+            ];
+            $navIndex = array_key_last($blocks);
+        } else {
+            $existing = $blocks[$navIndex];
+            $props = is_array($existing['props'] ?? null) ? $existing['props'] : [];
+            $blocks[$navIndex]['type'] = 'nav_header';
+        }
+
+        // Skin defaults fill only missing controls. The purchased preset then
+        // overrides its own allow-listed visual/feature keys. Content keys are
+        // excluded from both paths and remain exactly what the customer wrote.
+        foreach ($defaults as $propKey => $value) {
+            if (! HeaderStyleCatalog::isPatchKeyAllowed((string) $propKey, $styleKey)) {
+                continue;
+            }
+            if (! array_key_exists($propKey, $props) || $props[$propKey] === null) {
+                $props[$propKey] = $value;
+            }
+        }
+        foreach ($presetPatch as $propKey => $value) {
+            if (! HeaderStyleCatalog::isPatchKeyAllowed((string) $propKey, $styleKey)) {
+                continue;
+            }
+            $props[$propKey] = $value;
+        }
+
+        $props['header_skin'] = $styleKey;
+        $props['_preset_slug'] = $styleKey === 'default'
+            ? 'header-default'
+            : (string) $style['asset_slug'];
+        if (! empty($item['current_version'])) {
+            $props['asset_version'] = (string) $item['current_version'];
+        }
+
+        $blocks[$navIndex]['props'] = $props;
+        $themeData = $this->writeHeaderBlocks($themeData, $blocks, $variantIndex);
+
+        DB::transaction(function () use ($beforeThemeData, $themeData, $beforeBlocks, $blocks, $style, $styleKey, $actorId) {
+            $this->revisions->recordDraftSnapshot($beforeThemeData, [
+                'metadata' => [
+                    'reason' => 'header_style_apply',
+                    'asset_key' => (string) $style['asset_slug'],
+                    'style_key' => $styleKey,
+                ],
+            ]);
+
+            Setting::set('canvas_draft_data', json_encode($themeData, JSON_UNESCAPED_UNICODE), 'theme');
+            Cache::forget('canvas_theme_data');
+
+            $this->changes->recordSiteEdit(
+                'header',
+                (string) $style['asset_slug'],
+                (string) $style['title'],
+                ['blocks' => $beforeBlocks],
+                ['blocks' => $blocks],
+                $actorId,
+            );
+        });
+
+        return [
+            'style' => $styleKey,
+            'asset_slug' => (string) $style['asset_slug'],
+            'title' => (string) $style['title'],
+            'block' => $blocks[$navIndex],
+            'previous_blocks' => $beforeBlocks,
+            'blocks' => $blocks,
+            'editor_url' => route('admin.theme-design.canvas-edit', ['page' => '__header__']),
+        ];
+    }
+
+    /**
+     * Defaults for the editor's live skin switch. Skin entries fill only
+     * missing props; style packs overwrite their own visual slice.
+     *
+     * @return array{style: string, mode: string, defaults: array<string, mixed>}
+     */
+    public function defaultsFor(string $keyOrSlug): array
+    {
+        $style = HeaderStyleCatalog::find($keyOrSlug);
+        if ($style === null || ! HeaderStyleCatalog::isSelectable((string) $style['key'])) {
+            throw ValidationException::withMessages([
+                'style' => 'این پوسته هدر قابل انتخاب نیست.',
+            ]);
+        }
+
+        $styleKey = (string) $style['key'];
+        if (! HeaderStyleCatalog::isAllowed($styleKey, $this->entitlements->current())) {
+            throw new AuthorizationException('این پوسته برای سایت شما فعال نیست.');
+        }
+
+        $defaults = HeaderStyleCatalog::defaultProps($styleKey);
+        $mode = HeaderStyleCatalog::isStylePack($styleKey) ? 'overwrite' : 'fill';
+
+        if (HeaderStyleCatalog::isStylePack($styleKey)) {
+            $item = $this->catalogHeader((string) $style['asset_slug']);
+            if ($item !== null) {
+                $defaults = array_merge(
+                    $defaults,
+                    HeaderStyleCatalog::filterPatch($this->presetNavProps($item), $styleKey)
+                );
+            }
+        }
+
+        return [
+            'style' => $styleKey,
+            'asset_slug' => (string) $style['asset_slug'],
+            'mode' => $mode,
+            'defaults' => $defaults,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function currentThemeData(): array
+    {
+        $raw = Setting::get('canvas_draft_data') ?: Setting::get('active_canvas_theme_data');
+        if (empty($raw)) {
+            return [];
+        }
+        $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $themeData
+     * @return array{0: list<array<string, mixed>>, 1: ?int}
+     */
+    private function headerBlocksForDraft(array $themeData): array
+    {
+        $variants = is_array($themeData['header_variants'] ?? null) ? $themeData['header_variants'] : [];
+        $variantKey = $this->layout->resolveActiveHeaderVariantKey($themeData);
+        if ($variantKey !== null && $variants !== []) {
+            foreach ($variants as $index => $variant) {
+                if (($variant['key'] ?? null) === $variantKey) {
+                    $blocks = is_array($variant['blocks'] ?? null) ? $variant['blocks'] : [];
+
+                    return [array_values($blocks), (int) $index];
+                }
+            }
+        }
+
+        $blocks = is_array($themeData['header_blocks'] ?? null) ? $themeData['header_blocks'] : [];
+
+        return [array_values($blocks), null];
+    }
+
+    /**
+     * @param  array<string, mixed>  $themeData
+     * @param  list<array<string, mixed>>  $blocks
+     * @return array<string, mixed>
+     */
+    private function writeHeaderBlocks(array $themeData, array $blocks, ?int $variantIndex): array
+    {
+        if ($variantIndex !== null && ! empty($themeData['header_variants'][$variantIndex])) {
+            $themeData['header_variants'][$variantIndex]['blocks'] = $blocks;
+        } else {
+            $themeData['header_blocks'] = $blocks;
+        }
+
+        return $themeData;
+    }
+
+    /** @param list<array<string, mixed>> $blocks */
+    private function navHeaderIndex(array $blocks): ?int
+    {
+        foreach ($blocks as $index => $block) {
+            $type = (string) ($block['type'] ?? '');
+            if (in_array($type, ['nav_header', 'header_glass_nimbus', 'header_modern_v1'], true)) {
+                return (int) $index;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function presetNavProps(array $item): array
+    {
+        foreach (($item['blocks'] ?? []) as $block) {
+            if (! is_array($block)) {
+                continue;
+            }
+            $type = (string) ($block['type'] ?? '');
+            if (in_array($type, ['nav_header', 'header_glass_nimbus', 'header_modern_v1'], true)) {
+                return is_array($block['props'] ?? null) ? $block['props'] : [];
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $props
+     * @return array<string, mixed>
+     */
+    private function withDemoContent(array $props, string $styleKey, string $theme): array
+    {
+        if (empty($props['logo_text']) && empty($props['logo_image']) && empty($props['logo_url'])) {
+            $props['logo_text'] = SiteHelper::siteName() ?: 'برند شما';
+        }
+        if (empty($props['nav_links'])) {
+            $props['nav_links'] = [
+                ['label' => 'صفحه اصلی', 'url' => '/', 'icon' => 'home'],
+                ['label' => 'فروشگاه', 'url' => '/shop', 'icon' => 'shopping-bag'],
+                ['label' => 'تخفیف‌ها', 'url' => '/offers', 'icon' => 'tag'],
+                ['label' => 'وبلاگ', 'url' => '/blog', 'icon' => 'book-open'],
+                ['label' => 'تماس با ما', 'url' => '/contact', 'icon' => 'phone'],
+            ];
+        }
+        if (empty($props['cta_text'])) {
+            $props['cta_text'] = 'شروع خرید';
+            $props['cta_url'] = '#';
+        }
+        if (empty($props['cta2_text'])) {
+            $props['cta2_text'] = 'ورود';
+            $props['cta2_url'] = '#';
+        }
+        if (empty($props['social_links'])) {
+            $props['social_links'] = [
+                ['network' => 'instagram', 'url' => 'https://instagram.com/example', 'label' => 'اینستاگرام'],
+                ['network' => 'telegram', 'url' => 'https://t.me/example', 'label' => 'تلگرام'],
+                ['network' => 'eitaa', 'url' => 'https://eitaa.com/example', 'label' => 'ایتا'],
+            ];
+        }
+
+        $props['show_search'] = true;
+        $props['show_cart'] = true;
+        $props['show_account'] = true;
+        $props['sticky'] = true;
+        if (empty($props['search_placeholder'])) {
+            $props['search_placeholder'] = 'جستجو در محصولات...';
+        }
+        if (empty($props['topbar_text']) && ($styleKey === 'curved' || ! empty($props['topbar_enable']))) {
+            $props['topbar_text'] = 'ارسال رایگان برای سفارش‌های بالای ۵۰۰ هزار تومان';
+        }
+
+        if ($theme === 'dark') {
+            $background = strtolower(trim((string) ($props['bg_color'] ?? '')));
+            if ($background === '' || in_array($background, ['#fff', '#ffffff', 'white'], true)) {
+                $props['bg_color'] = '#0f172a';
+                $props['text_color'] = '#f8fafc';
+            }
+        }
+
+        return $props;
+    }
+}

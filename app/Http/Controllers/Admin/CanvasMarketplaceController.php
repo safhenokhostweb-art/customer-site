@@ -4,13 +4,21 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\License;
+use App\Models\Setting;
 use App\Services\AssetProvisioning\AssetEntitlementClient;
 use App\Services\Canvas\CanvasAssetChangeSyncService;
+use App\Services\Canvas\HeaderStyleService;
 use App\Services\PlatformApiService;
+use App\Services\ThemeCanvas\ThemeRuntimeDocument;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use SaaSPlatform\ThemeRuntime\Access\AssetRef;
+use SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements;
+use SaaSPlatform\ThemeRuntime\Header\HeaderStyleCatalog;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class CanvasMarketplaceController extends Controller
 {
@@ -18,6 +26,7 @@ class CanvasMarketplaceController extends Controller
         protected PlatformApiService $platform,
         protected AssetEntitlementClient $entitlements,
         protected CanvasAssetChangeSyncService $changes,
+        protected HeaderStyleService $headerStyles,
     ) {}
 
     public function index(Request $request): View
@@ -246,5 +255,174 @@ class CanvasMarketplaceController extends Controller
 
         return redirect($redirectUrl)
             ->with('success', 'قالب در ویرایشگر Canvas آماده اعمال و استفاده است.');
+    }
+
+    /**
+     * GET /admin/canvas-marketplace/preview
+     *
+     * Live, read-only preview of one header asset in the same canonical
+     * renderer and CSS as the customer site. Nothing is persisted; a paid
+     * ungranted header is rendered with a watermark and cannot be applied.
+     */
+    public function previewHeader(Request $request)
+    {
+        $data = $request->validate([
+            'kind' => 'required|string|in:header',
+            'slug' => 'required|string|max:120',
+            'device' => 'nullable|string|in:desktop,tablet,mobile',
+            'theme' => 'nullable|string|in:light,dark',
+        ]);
+
+        $device = $data['device'] ?? 'desktop';
+        $theme = $data['theme'] ?? 'light';
+        $slug = (string) $data['slug'];
+        $item = $this->headerStyles->catalogHeader($slug);
+        if ($item === null) {
+            abort(404, 'دارایی هدر در کاتالوگ پلتفرم یافت نشد.');
+        }
+
+        $style = HeaderStyleCatalog::find($slug);
+        $styleKey = is_array($style) ? (string) $style['key'] : null;
+        $granted = $styleKey !== null
+            ? HeaderStyleCatalog::isAllowed($styleKey, $this->entitlements->current())
+            : (($item['access_type'] ?? 'free') !== 'paid');
+        $watermark = ! $granted && (
+            ($item['access_type'] ?? 'free') === 'paid'
+            || ($styleKey !== null && HeaderStyleCatalog::grantFor($styleKey) !== null)
+        );
+
+        // A preview must show the real purchased skin even before the grant is
+        // active. The watermark and the 403 on apply remain the enforcement.
+        app()->instance(SiteAssetEntitlements::class, SiteAssetEntitlements::platformDesigner());
+
+        $blocks = $this->headerStyles->preparePreviewBlocks($item, $theme);
+        $themeData = $this->previewThemeData($blocks, $item, $slug);
+
+        /** @var ThemeRuntimeDocument $document */
+        $document = app(ThemeRuntimeDocument::class);
+        $viewData = $document->build(
+            $themeData,
+            [],
+            (string) ($item['title'] ?? 'پیش‌نمایش هدر'),
+            'marketplace-header-preview',
+            editorPreview: false,
+            renderChrome: true,
+        );
+
+        $viewData['contentHtml'] = view('admin.canvas-marketplace.partials.header-demo', [
+            'watermark' => $watermark,
+            'theme' => $theme,
+            'device' => $device,
+        ])->render();
+        $viewData['pageTitle'] = 'پیش‌نمایش ' . (string) ($item['title'] ?? 'هدر');
+        $viewData['themeName'] = (string) ($item['title'] ?? 'پیش‌نمایش هدر');
+        $viewData['chromeOwner'] = 'theme';
+        $viewData['showBuilderEditBar'] = false;
+        $viewData['canvasEditorPreview'] = false;
+        $viewData['previewTheme'] = $theme;
+        $viewData['previewDevice'] = $device;
+
+        return response()
+            ->view('layouts.canvas-theme', $viewData)
+            ->header('Content-Type', 'text/html; charset=UTF-8')
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * POST /admin/canvas-marketplace/apply-header-style
+     *
+     * Applies the purchased style to the canonical nav_header in the draft,
+     * preserving authored content and creating a restorable draft snapshot.
+     */
+    public function applyHeaderStyle(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'asset_kind' => 'required|string|in:header',
+            'asset_key' => 'required|string|max:120',
+        ]);
+
+        try {
+            $result = $this->headerStyles->apply((string) $data['asset_key'], auth()->id());
+
+            return response()->json([
+                'success' => true,
+                'message' => 'پوسته با موفقیت روی هدر پایه اعمال شد.',
+                'redirect_url' => $result['editor_url'],
+            ] + $result);
+        } catch (AuthorizationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'این پوسته هنوز خریداری یا برای سایت شما فعال نشده است.',
+            ], 403);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (NotFoundHttpException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 404);
+        }
+    }
+
+    /** POST /admin/canvas-marketplace/header-style-defaults */
+    public function headerStyleDefaults(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'style' => 'required|string|max:120',
+        ]);
+
+        try {
+            return response()->json([
+                'success' => true,
+            ] + $this->headerStyles->defaultsFor((string) $data['style']));
+        } catch (AuthorizationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'این پوسته برای سایت شما فعال نیست.',
+            ], 403);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $blocks
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function previewThemeData(array $blocks, array $item, string $slug): array
+    {
+        $raw = Setting::get('canvas_draft_data') ?: Setting::get('active_canvas_theme_data');
+        $themeData = is_string($raw) ? json_decode($raw, true) : $raw;
+        if (! is_array($themeData)) {
+            $themeData = [];
+        }
+
+        $themeData['pages'] = is_array($themeData['pages'] ?? null) ? $themeData['pages'] : [];
+        $themeData['global_styles'] = is_array($themeData['global_styles'] ?? null) ? $themeData['global_styles'] : [];
+        $themeData['theme_assets'] = is_array($themeData['theme_assets'] ?? null) ? $themeData['theme_assets'] : [];
+        $themeData['header_variants'] = [[
+            'key' => 'marketplace-preview',
+            'label' => 'پیش‌نمایش',
+            'is_default' => true,
+            'blocks' => $blocks,
+        ]];
+        $themeData['header_blocks'] = $blocks;
+        $themeData['footer_variants'] = [];
+        $themeData['footer_blocks'] = [];
+        $themeData['preview_meta'] = [
+            'asset_slug' => $slug,
+            'asset_title' => (string) ($item['title'] ?? ''),
+        ];
+
+        return $themeData;
     }
 }

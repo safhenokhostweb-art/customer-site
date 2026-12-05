@@ -56,6 +56,47 @@ const motionManifest = {
     }],
 };
 
+// ADR-091 browser fixture: one paid header with a real canonical block so the
+// marketplace's live-preview iframe can be exercised against the same renderer
+// as production. The browser harness runs as OWNER_SITE, so the preview itself
+// is not watermarked and the style is allowed to render for inspection.
+const canvasCatalog = {
+    buttons: [],
+    icons: [],
+    headers: [{
+        kind: 'header',
+        slug: 'header-glass-nimbus',
+        title: 'هدر شیشه‌ای مدرن',
+        description: 'هدر آزمایشی مرورگر',
+        category_label: 'هدر',
+        access_type: 'paid',
+        price: 490000,
+        current_version: '1.3.0',
+        is_granted: false,
+        preview_image: null,
+        blocks: [{
+            id: 'browser-glass-header',
+            type: 'nav_header',
+            props: {
+                header_skin: 'glass_nimbus',
+                _preset_slug: 'header-glass-nimbus',
+                logo_text: 'برند آزمایشی',
+                nav_links: [
+                    { label: 'خانه', url: '/', icon: 'home' },
+                    { label: 'فروشگاه', url: '/shop', icon: 'shopping-bag' },
+                ],
+                cta_text: 'شروع خرید',
+                cta_url: '/shop',
+                backdrop_blur: 16,
+            },
+        }],
+    }],
+    footers: [],
+    sections: [],
+    motions: [],
+    paid_templates: [],
+};
+
 function motionSvg(title) {
     const safe = String(title).replace(/[<>&"]/g, '');
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img"><title>${safe}</title><rect width="960" height="540" fill="#e0e7ff"/><text x="480" y="270" text-anchor="middle" font-size="40">${safe}</text></svg>`;
@@ -68,6 +109,22 @@ createServer((request, response) => {
         return json(response, 200, { success: true, count: 0 });
     }
     if (request.method === 'GET' && url.pathname === '/health') return json(response, 200, { ok: true });
+    if (request.method === 'GET' && url.pathname === '/api/canvas-marketplace') {
+        return json(response, 200, {
+            success: true,
+            catalog: canvasCatalog,
+            site: { id: 1, title: 'Browser Harness', domain: '127.0.0.1' },
+        });
+    }
+    if (request.method === 'GET' && url.pathname === '/api/canvas-marketplace/paid-templates') {
+        return json(response, 200, { success: true, templates: [] });
+    }
+    if (request.method === 'GET' && url.pathname === '/api/canvas-marketplace/changes') {
+        return json(response, 200, { success: true, changes: [] });
+    }
+    if (request.method === 'GET' && url.pathname === '/api/asset-entitlements') {
+        return json(response, 200, { success: true, grants: [], entitlement_keys: [], vertical: null });
+    }
     if (request.method === 'GET' && url.pathname === '/api/motion-runtime/manifest') return json(response, 200, motionManifest);
     if (request.method === 'GET' && url.pathname === '/motion/e2e-hero/v2/animation.svg') {
         response.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cross-Origin-Resource-Policy': 'cross-origin' });

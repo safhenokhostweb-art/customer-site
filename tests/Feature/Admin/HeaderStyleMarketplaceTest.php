@@ -1,0 +1,256 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Models\Setting;
+use App\Models\ThemeInstanceRevision;
+use App\Models\User;
+use App\Services\AssetProvisioning\AssetEntitlementClient;
+use App\Services\PlatformApiService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use SaaSPlatform\ThemeRuntime\Access\AssetRef;
+use SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements;
+use SaaSPlatform\ThemeRuntime\Header\HeaderSkinPolicy;
+use Tests\TestCase;
+
+class HeaderStyleMarketplaceTest extends TestCase
+{
+    use RefreshDatabase;
+    use \Tests\Concerns\SeedsValidLicenseWithShop;
+
+    private static int $seq = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seedValidLicense();
+    }
+
+    private function makeAdmin(): User
+    {
+        self::$seq++;
+
+        return User::factory()->create([
+            'mobile' => '0913' . str_pad((string) self::$seq, 7, '0', STR_PAD_LEFT),
+            'is_admin' => true,
+        ]);
+    }
+
+    private function seedDraftHeader(): void
+    {
+        Setting::set('active_canvas_theme_data', json_encode([
+            'global_styles' => [],
+            'theme_assets' => [],
+            'pages' => ['home' => ['title' => 'خانه', 'slug' => 'home', 'blocks' => []]],
+            'header_variants' => [[
+                'key' => 'default',
+                'label' => 'پیش‌فرض',
+                'is_default' => true,
+                'blocks' => [[
+                    'id' => 'customer-header',
+                    'type' => 'nav_header',
+                    'props' => [
+                        'header_skin' => 'default',
+                        'logo_text' => 'فروشگاه مشتری',
+                        'logo_url' => '/',
+                        'nav_links' => [
+                            ['label' => 'خانه', 'url' => '/'],
+                            ['label' => 'محصولات', 'url' => '/shop'],
+                        ],
+                        'cta_text' => 'تماس با ما',
+                        'cta_url' => '/contact',
+                        'social_links' => [
+                            ['network' => 'telegram', 'url' => 'https://t.me/customer', 'label' => 'تلگرام'],
+                        ],
+                    ],
+                ]],
+            ]],
+            'footer_blocks' => [],
+        ], JSON_UNESCAPED_UNICODE), 'theme');
+    }
+
+    /** @return array<string, mixed> */
+    private function glassCatalog(): array
+    {
+        return [
+            'headers' => [[
+                'kind' => AssetRef::KIND_HEADER,
+                'slug' => 'header-glass-nimbus',
+                'title' => 'هدر شیشه‌ای مدرن',
+                'category_label' => 'هدر',
+                'access_type' => 'paid',
+                'price' => 490000,
+                'current_version' => '1.3.0',
+                'is_granted' => false,
+                'preview_image' => null,
+                'blocks' => [[
+                    'id' => 'catalog-glass',
+                    'type' => 'nav_header',
+                    'props' => [
+                        'header_skin' => 'glass_nimbus',
+                        '_preset_slug' => 'header-glass-nimbus',
+                        'logo_text' => 'متن کاتالوگ',
+                        'cta_text' => 'متن کاتالوگ',
+                        'bg_color' => 'rgba(255, 255, 255, 0.52)',
+                        'backdrop_blur' => 16,
+                    ],
+                ]],
+            ]],
+        ];
+    }
+
+    public function test_paid_header_preview_is_live_and_watermarked_before_grant(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->seedDraftHeader();
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('canvasMarketplaceAssets')->once()->andReturn($this->glassCatalog());
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::none());
+
+        $response = $this->actingAs($admin)->get(route('admin.canvas-marketplace.preview', [
+            'kind' => 'header',
+            'slug' => 'header-glass-nimbus',
+            'device' => 'mobile',
+            'theme' => 'dark',
+        ]));
+
+        $response->assertOk();
+        $response->assertSee('tb-header-skin--glass-nimbus', false);
+        $response->assertSee('tb-marketplace-preview-watermark', false);
+        $response->assertSee('tb-marketplace-demo', false);
+    }
+
+    public function test_apply_header_style_is_forbidden_without_grant(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->seedDraftHeader();
+        $before = Setting::get('active_canvas_theme_data');
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldNotReceive('canvasMarketplaceAssets');
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::none());
+
+        $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-header-style'), [
+            'asset_kind' => AssetRef::KIND_HEADER,
+            'asset_key' => 'header-glass-nimbus',
+        ]);
+
+        $response->assertStatus(403);
+        $this->assertSame($before, Setting::get('active_canvas_theme_data'));
+    }
+
+    public function test_granted_apply_preserves_content_and_records_a_restorable_snapshot(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->seedDraftHeader();
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('canvasMarketplaceAssets')->once()->andReturn($this->glassCatalog());
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(
+            SiteAssetEntitlements::make(null, [], [HeaderSkinPolicy::GLASS_GRANT])
+        );
+
+        $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-header-style'), [
+            'asset_kind' => AssetRef::KIND_HEADER,
+            'asset_key' => 'header-glass-nimbus',
+        ]);
+
+        $response->assertOk()->assertJsonPath('success', true);
+
+        $draft = json_decode((string) Setting::get('canvas_draft_data'), true);
+        $header = $draft['header_variants'][0]['blocks'][0];
+        $this->assertSame('nav_header', $header['type']);
+        $this->assertSame('glass_nimbus', $header['props']['header_skin']);
+        $this->assertSame('header-glass-nimbus', $header['props']['_preset_slug']);
+        $this->assertSame('فروشگاه مشتری', $header['props']['logo_text']);
+        $this->assertSame('تماس با ما', $header['props']['cta_text']);
+        $this->assertSame('/contact', $header['props']['cta_url']);
+        $this->assertCount(2, $header['props']['nav_links']);
+        $this->assertSame('telegram', $header['props']['social_links'][0]['network']);
+        $this->assertSame(16, $header['props']['backdrop_blur']);
+
+        $snapshot = ThemeInstanceRevision::query()
+            ->where('type', ThemeInstanceRevision::TYPE_CUSTOMER_EDIT)
+            ->get()
+            ->first(fn (ThemeInstanceRevision $revision) => ($revision->metadata['draft_snapshot'] ?? false) === true);
+        $this->assertNotNull($snapshot, 'Applying a style must record a restorable draft snapshot.');
+    }
+
+    public function test_style_pack_apply_preserves_content_and_sets_its_visual_controls(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->seedDraftHeader();
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('canvasMarketplaceAssets')->once()->andReturn([
+            'headers' => [[
+                'kind' => AssetRef::KIND_HEADER,
+                'slug' => 'header-mega-store',
+                'title' => 'هدر فروشگاهی با مگامنو',
+                'access_type' => 'free',
+                'price' => 0,
+                'current_version' => '1.0.0',
+                'is_granted' => false,
+                'blocks' => [[
+                    'id' => 'mega-catalog',
+                    'type' => 'nav_header',
+                    'props' => [
+                        'header_skin' => 'header-mega-store',
+                        'mega_layout' => 'mega-columns',
+                        'mega_bg' => '#111827',
+                        'logo_text' => 'متن کاتالوگ',
+                    ],
+                ]],
+            ]],
+        ]);
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(
+            SiteAssetEntitlements::make(null, [], ['header:header-mega-store'])
+        );
+
+        $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-header-style'), [
+            'asset_kind' => AssetRef::KIND_HEADER,
+            'asset_key' => 'header-mega-store',
+        ]);
+
+        $response->assertOk();
+        $draft = json_decode((string) Setting::get('canvas_draft_data'), true);
+        $props = $draft['header_variants'][0]['blocks'][0]['props'];
+        $this->assertSame('header-mega-store', $props['header_skin']);
+        $this->assertSame('mega-columns', $props['mega_layout']);
+        $this->assertSame('#111827', $props['mega_bg']);
+        $this->assertSame('فروشگاه مشتری', $props['logo_text']);
+        $this->assertSame('تماس با ما', $props['cta_text']);
+    }
+    public function test_style_defaults_are_available_for_a_granted_skin(): void
+    {
+        $admin = $this->makeAdmin();
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldNotReceive('canvasMarketplaceAssets');
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(
+            SiteAssetEntitlements::make(null, [], [HeaderSkinPolicy::GLASS_GRANT])
+        );
+
+        $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.header-style-defaults'), [
+            'style' => 'glass_nimbus',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('style', 'glass_nimbus')
+            ->assertJsonPath('mode', 'fill');
+        $this->assertArrayHasKey('backdrop_blur', $response->json('defaults'));
+        $this->assertArrayNotHasKey('logo_text', $response->json('defaults'));
+    }
+}

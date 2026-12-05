@@ -2890,7 +2890,63 @@ function canvasEditor() {
             }
             if (value === undefined) delete this.selectedBlock.props[key];
             else this.selectedBlock.props[key] = value;
+
+            // ADR-091: switching "پوسته ظاهری هدر" pulls only the style's
+            // visual defaults. Authored content (logo, nav links, CTA copy,
+            // social links, menu source) is never replaced. The server route
+            // is grant-checked; a stale/unavailable style leaves the block as
+            // it was.
+            if (key === 'header_skin' && this.selectedBlock?.type === 'nav_header') {
+                this.applyHeaderSkinDefaults(value, this.selectedBlock);
+            }
+
             this.schedulePropUpdate();
+        },
+
+        async applyHeaderSkinDefaults(styleKey, block) {
+            if (!styleKey || !block) return;
+            var blockId = block.id;
+            var token = document.querySelector('meta[name="csrf-token"]')?.content || @json(csrf_token());
+            try {
+                var response = await fetch(@json(route('admin.canvas-marketplace.header-style-defaults')), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': token
+                    },
+                    body: JSON.stringify({ style: styleKey })
+                });
+                if (!response.ok) return;
+                var data = await response.json();
+                if (!data.success || !data.defaults) return;
+                var target = this.blocks.find(b => b.id === blockId) || this.selectedBlock;
+                if (!target || target.id !== blockId) return;
+                if (!target.props || typeof target.props !== 'object' || Array.isArray(target.props)) target.props = {};
+
+                var contentKeys = {
+                    brand_name: 1, brand_tagline: 1, home_url: 1,
+                    logo_text: 1, logo_url: 1, logo_image: 1, logo_alt: 1,
+                    logo_mobile_image: 1, logo_badge_symbol: 1,
+                    nav_links: 1, nav_source: 1, menu_source: 1, menu_id: 1, menu_location: 1,
+                    cta_text: 1, cta_url: 1, cta_label: 1, cta2_text: 1, cta2_url: 1,
+                    social_links: 1, topbar_text: 1, topbar_end_text: 1, topbar_phone: 1,
+                    topbar_email: 1, topbar_address: 1, topbar_links: 1, search_placeholder: 1
+                };
+                var overwrite = data.mode === 'overwrite';
+                Object.keys(data.defaults).forEach(function (propKey) {
+                    if (contentKeys[propKey]) return;
+                    if (propKey.indexOf('nav_menus_') === 0 || propKey.indexOf('mega_menu_items_') === 0) return;
+                    if (overwrite || target.props[propKey] === undefined || target.props[propKey] === null || target.props[propKey] === '') {
+                        target.props[propKey] = data.defaults[propKey];
+                    }
+                });
+                target.props.header_skin = styleKey;
+                if (data.asset_slug) target.props._preset_slug = data.asset_slug;
+                this.schedulePropUpdate();
+            } catch (e) {
+                // A failed defaults fetch must never destroy the current header.
+            }
         },
 
         // ── Column widths: Inspector ⇄ Canvas ─────────────────
