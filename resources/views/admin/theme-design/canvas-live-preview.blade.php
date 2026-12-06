@@ -391,6 +391,12 @@ body.tb-drag-active .tb-drop-zone {
             dragFromIndex = null;
             dragBlockId = null;
         }, true);
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', syncMbbDraggable);
+        } else {
+            syncMbbDraggable();
+        }
     })();
 
     function selectBlock(blockId) {

@@ -1269,8 +1269,12 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 {{-- ADR-076: a field's schema `group` opens a sidebar section
                                      where it first appears (same contract as the platform Canvas). --}}
                                 <template x-if="fieldGroupStart(propKey)">
-                                    <p class="mt-2 mb-3 pb-1 border-b border-slate-100 text-xs font-bold tracking-wide text-indigo-700" x-text="schemaDef.group" :data-testid="'tb-field-group-' + propKey" :data-inspector-group="schemaDef.group || ''"></p>
+                                    <button type="button" @click="toggleInspectorGroup(schemaDef.group)" class="w-full flex items-center justify-between mt-2 mb-3 pb-1 border-b border-slate-100 text-xs font-bold tracking-wide text-indigo-700 hover:text-indigo-900 text-right" :data-testid="'tb-field-group-' + propKey" :data-inspector-group="schemaDef.group || ''" :aria-expanded="isInspectorGroupOpen(schemaDef.group) ? 'true' : 'false'">
+                                        <span x-text="schemaDef.group"></span>
+                                        <span class="text-[10px] text-slate-400 transition-transform" :class="isInspectorGroupOpen(schemaDef.group) ? 'rotate-180' : ''">▾</span>
+                                    </button>
                                 </template>
+                                <div x-show="!schemaDef.group || isInspectorGroupOpen(schemaDef.group)">
                                 {{-- ADR-082: Normal / Hover / Active above a state_group --}}
                                 <template x-if="fieldStateStart(propKey)">
                                     @include('theme-runtime::canvas.control-states')
@@ -1283,6 +1287,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 {{-- ADR-082: range, responsive number/select, spacing,
                                      typography and shadow — the shared controls. --}}
                                 @include('theme-runtime::canvas.control-field')
+                                </div>
 
                                 <template x-if="schemaDef.type === 'string' && !['pack_slug', 'preset_slug', 'asset_version', 'preset_snapshot', 'icon_slug', 'svg_snapshot'].includes(propKey) && !isMediaControl(schemaDef, propKey, selectedBlock?.type) && !isColorControl(schemaDef, propKey, selectedBlock?.type)">
                                     <input
@@ -2774,6 +2779,27 @@ function canvasEditor() {
             return items;
         },
 
+        collapsedInspectorGroups: {},
+        isInspectorGroupOpen(groupName) {
+            if (!groupName) return true;
+            return this.collapsedInspectorGroups[groupName] !== true;
+        },
+        toggleInspectorGroup(groupName) {
+            if (!groupName) return;
+            this.collapsedInspectorGroups = {
+                ...this.collapsedInspectorGroups,
+                [groupName]: !this.collapsedInspectorGroups[groupName],
+            };
+        },
+        openInspectorGroup(groupName) {
+            if (!groupName) return;
+            if (this.collapsedInspectorGroups[groupName]) {
+                this.collapsedInspectorGroups = {
+                    ...this.collapsedInspectorGroups,
+                    [groupName]: false,
+                };
+            }
+        },
         // ADR-076 section headers (fieldGroupStart) come from the
         // CanvasControls mixin, computed over the active tab's visible fields.
         focusInspectorTarget(targetKey, preserveCurrentTab = true, explicitTargets = {}) {
