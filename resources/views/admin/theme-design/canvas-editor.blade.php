@@ -2931,7 +2931,8 @@ function canvasEditor() {
                     nav_links: 1, nav_source: 1, menu_source: 1, menu_id: 1, menu_location: 1,
                     cta_text: 1, cta_url: 1, cta_label: 1, cta2_text: 1, cta2_url: 1,
                     social_links: 1, topbar_text: 1, topbar_end_text: 1, topbar_phone: 1,
-                    topbar_email: 1, topbar_address: 1, topbar_links: 1, search_placeholder: 1
+                    topbar_email: 1, topbar_address: 1, topbar_links: 1, search_placeholder: 1,
+                    mobile_bottom_bar_items: 1
                 };
                 var overwrite = data.mode === 'overwrite';
                 Object.keys(data.defaults).forEach(function (propKey) {
