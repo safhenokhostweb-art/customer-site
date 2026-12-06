@@ -406,10 +406,20 @@ body.tb-drag-active .tb-drop-zone {
         }
     }
 
+    function syncMbbDraggable() {
+        document.querySelectorAll('.tb-mbb-item[data-tb-mbb-index]').forEach(function (el) {
+            el.setAttribute('draggable', 'true');
+        });
+    }
+
     function updateBlockHtml(blockId, html) {
         disableInlineEditing();
+        document.querySelectorAll('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"]').forEach(function (el) {
+            if (el.parentNode) el.parentNode.removeChild(el);
+        });
         ThemeCanvasRuntime.replaceNode(blockId, html);
         syncColumnResizers();
+        syncMbbDraggable();
     }
 
     function setDropTarget(beforeId) {

@@ -4400,13 +4400,13 @@ function canvasEditor() {
                     break;
                 }
                 case 'reorderMbbItems': {
+                    if (this.currentPage !== '__header__' && this.pages['__header__']?.blocks?.length) {
+                        await this.switchPage('__header__');
+                    }
                     const path = this.findBlockPath(d.blockId) || (this.pages['__header__']?.blocks?.length ? [0] : null);
                     if (path) {
-                        if (this.currentPage !== '__header__' && this.pages['__header__']?.blocks?.some(b => b.id === d.blockId)) {
-                            await this.switchPage('__header__');
-                        }
                         this.selectBlock(path, true);
-                        const schemaDef = this.selectedBlockSchema()?.mobile_bottom_bar_items;
+                        const schemaDef = this.selectedBlockSchema()?.mobile_bottom_bar_items || {};
                         this.reorderStructuredItem('mobile_bottom_bar_items', d.fromIndex, d.toIndex, schemaDef);
                     }
                     break;
