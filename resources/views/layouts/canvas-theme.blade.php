@@ -208,6 +208,20 @@
     @if(($chromeOwner ?? 'platform') === 'theme')
         {!! $headerHtml !!}
     @elseif(!empty(trim($headerHtml)))
+        @php
+            $__extractedMbbHtml = '';
+            $__innerHeaderHtml = $headerHtml;
+            if (str_contains($__innerHeaderHtml, 'tb-mobile-bottom-bar')) {
+                $__innerHeaderHtml = preg_replace_callback(
+                    '/<nav\b[^>]*class="[^"]*\btb-mobile-bottom-bar\b[^"]*"[^>]*>[\s\S]*?<\/nav>/i',
+                    static function (array $m) use (&$__extractedMbbHtml): string {
+                        $__extractedMbbHtml .= $m[0];
+                        return '';
+                    },
+                    $__innerHeaderHtml
+                ) ?? $__innerHeaderHtml;
+            }
+        @endphp
         <header class="canvas-site-header tb-site-header" role="banner" id="site-header">
             <div class="tb-header-inner">
                 <div class="tb-header-brand">
@@ -217,14 +231,14 @@
                     ☰
                 </button>
                 <div class="tb-header-nav-wrap">
-                    {!! $headerHtml !!}
+                    {!! $__innerHeaderHtml !!}
                 </div>
             </div>
             {{-- Phase 1 (saas-platform ADR-067): when the header block carries
                  its own links (nav_header, incl. mega menus), the phone menu
                  shows those — copied in by the script below — instead of a
                  fixed list that ignored them. --}}
-            @php $__blockNav = str_contains($headerHtml, 'class="tb-nav-header-link'); @endphp
+            @php $__blockNav = str_contains($__innerHeaderHtml, 'class="tb-nav-header-link'); @endphp
             <div id="tb-mobile-menu" class="tb-mobile-menu" aria-hidden="true">
                 <div class="tb-mobile-menu-inner">
                     @if($__blockNav)
@@ -253,6 +267,7 @@
                 </div>
             </div>
         </header>
+        {!! $__extractedMbbHtml !!}
     @else
         {{-- هدر پیش‌فرض اگر canvas هدر ندارد --}}
         <header class="canvas-site-header" style="background:var(--tb-primary,#4f46e5);color:#fff;padding:0 1rem;" role="banner">

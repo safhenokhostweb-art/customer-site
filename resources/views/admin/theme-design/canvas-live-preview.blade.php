@@ -160,7 +160,7 @@ body.tb-drag-active .tb-drop-zone {
 (function () {
     'use strict';
 
-    var state = { selectedBlockId: null };
+    var state = { selectedBlockId: null, selectedMbbIndex: null };
     var inlineState = { active: false, el: null, propKey: null, inlineType: 'text', timer: null };
 
     function notifyParent(msg) {
@@ -266,7 +266,15 @@ body.tb-drag-active .tb-drop-zone {
 
         var blockEl = e.target.closest('[data-tb-block-id], [data-canvas-block-id], .tb-nav-header, [data-layout-slot="header"], [data-layout-slot="footer"]');
         if (blockEl) {
+            var mbbItem = e.target.closest('.tb-mbb-item[data-tb-mbb-index]');
             var logicalItem = e.target.closest('[data-tb-logical-group][data-tb-logical-index]');
+            var logicalGroup = logicalItem ? logicalItem.getAttribute('data-tb-logical-group') : (mbbItem ? 'mobile_bottom_bar_items' : null);
+            var logicalIndex = logicalItem ? Number(logicalItem.getAttribute('data-tb-logical-index')) : (mbbItem ? Number(mbbItem.getAttribute('data-tb-mbb-index')) : null);
+            if (mbbItem && Number.isInteger(logicalIndex)) {
+                selectMbbItem(logicalIndex);
+            } else if (!e.target.closest('.tb-mobile-bottom-bar')) {
+                selectMbbItem(null);
+            }
             var interactive = e.target.closest('a, button, input, select, textarea, form, [role="button"]');
             if (interactive && interactive.closest('a[href]')) e.preventDefault();
             e.stopPropagation();
@@ -285,8 +293,8 @@ body.tb-drag-active .tb-drop-zone {
                 notifyParent({
                     action: 'blockSelected',
                     blockId: state.selectedBlockId || blockId,
-                    logicalGroup: logicalItem ? logicalItem.getAttribute('data-tb-logical-group') : null,
-                    logicalIndex: logicalItem ? Number(logicalItem.getAttribute('data-tb-logical-index')) : null
+                    logicalGroup: logicalGroup,
+                    logicalIndex: Number.isInteger(logicalIndex) ? logicalIndex : null
                 });
             }
         }
@@ -321,6 +329,13 @@ body.tb-drag-active .tb-drop-zone {
             }
             if (blockId) {
                 selectBlock(blockId);
+                var mbbDblItem = e.target.closest('.tb-mbb-item[data-tb-mbb-index]');
+                var dblLogical = e.target.closest('[data-tb-logical-group][data-tb-logical-index]');
+                var dblGroup = dblLogical ? dblLogical.getAttribute('data-tb-logical-group') : (mbbDblItem ? 'mobile_bottom_bar_items' : null);
+                var dblIndex = dblLogical ? Number(dblLogical.getAttribute('data-tb-logical-index')) : (mbbDblItem ? Number(mbbDblItem.getAttribute('data-tb-mbb-index')) : null);
+                if (mbbDblItem && Number.isInteger(dblIndex)) {
+                    selectMbbItem(dblIndex);
+                }
                 var targetContent = targetEl ? (targetEl.getAttribute('data-tb-target-content') || targetEl.getAttribute('data-tb-inspector-target') || targetEl.getAttribute('data-tb-focus-section') || targetEl.getAttribute('data-inspector-section')) : null;
                 var targetStyle = targetEl ? targetEl.getAttribute('data-tb-target-style') : null;
                 var targetAdvanced = targetEl ? targetEl.getAttribute('data-tb-target-advanced') : null;
@@ -330,7 +345,9 @@ body.tb-drag-active .tb-drop-zone {
                     inspectorTarget: targetContent,
                     targetContent: targetContent,
                     targetStyle: targetStyle,
-                    targetAdvanced: targetAdvanced
+                    targetAdvanced: targetAdvanced,
+                    logicalGroup: dblGroup,
+                    logicalIndex: Number.isInteger(dblIndex) ? dblIndex : null
                 });
             }
         }
@@ -375,7 +392,9 @@ body.tb-drag-active .tb-drop-zone {
 
         document.addEventListener('dragleave', function (e) {
             var item = e.target.closest && e.target.closest('.tb-mbb-item[data-tb-mbb-index]');
-            if (item) item.style.outline = '';
+            if (item && (!e.relatedTarget || !item.contains(e.relatedTarget))) {
+                item.style.outline = '';
+            }
         }, true);
 
         document.addEventListener('drop', function (e) {
@@ -391,6 +410,9 @@ body.tb-drag-active .tb-drop-zone {
             dragFromIndex = null;
             dragBlockId = null;
             if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex) || fromIndex === toIndex || !blockId) return;
+            if (state.selectedMbbIndex === fromIndex) {
+                state.selectedMbbIndex = toIndex;
+            }
             notifyParent({ action: 'reorderMbbItems', blockId: blockId, fromIndex: fromIndex, toIndex: toIndex });
         }, true);
 
@@ -423,6 +445,14 @@ body.tb-drag-active .tb-drop-zone {
         }
     }
 
+    function selectMbbItem(index) {
+        state.selectedMbbIndex = Number.isInteger(index) ? index : null;
+        document.querySelectorAll('.tb-mbb-item[data-tb-mbb-index]').forEach(function (el) {
+            var idx = parseInt(el.getAttribute('data-tb-mbb-index'), 10);
+            el.classList.toggle('tb-mbb-item--selected', state.selectedMbbIndex !== null && idx === state.selectedMbbIndex);
+        });
+    }
+
     function syncMbbDraggable() {
         document.querySelectorAll('.tb-mbb-item[data-tb-mbb-index]').forEach(function (el) {
             el.setAttribute('draggable', 'true');
@@ -430,19 +460,25 @@ body.tb-drag-active .tb-drop-zone {
                 img.setAttribute('draggable', 'false');
             });
         });
+        if (state.selectedMbbIndex !== null) {
+            selectMbbItem(state.selectedMbbIndex);
+        }
     }
 
     function updateBlockHtml(blockId, html) {
         disableInlineEditing();
         var tpl = document.createElement('template');
         tpl.innerHTML = (html || '').trim();
-        var mbbSibling = tpl.content.querySelector('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"], [data-tb-block-type="nav_header_mobile_bottom_bar"]');
-        document.querySelectorAll('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"]').forEach(function (el) {
+        var mbbSibling = tpl.content.querySelector('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"], .tb-mobile-bottom-bar[data-tb-block-type="nav_header_mobile_bottom_bar"]');
+        var existingBars = Array.from(document.querySelectorAll('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"]'));
+        existingBars.forEach(function (el) {
             if (el.parentNode) el.parentNode.removeChild(el);
         });
         var replaced = ThemeCanvasRuntime.replaceNode(blockId, html);
         if (mbbSibling && replaced && !replaced.contains(mbbSibling) && !document.querySelector('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"]')) {
             replaced.after(mbbSibling);
+        } else if (!replaced && mbbSibling && existingBars.length && existingBars[0].parentNode) {
+            existingBars[0].parentNode.appendChild(mbbSibling);
         }
         syncColumnResizers();
         syncMbbDraggable();
@@ -739,6 +775,9 @@ body.tb-drag-active .tb-drop-zone {
         switch (d.action) {
             case 'select':
                 selectBlock(d.blockId);
+                break;
+            case 'selectMbbItem':
+                selectMbbItem(d.index ?? null);
                 break;
             case 'updateBlock':
                 updateBlockHtml(d.blockId, d.html || '');

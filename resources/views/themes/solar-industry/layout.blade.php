@@ -494,14 +494,16 @@
             ? view('partials.site-menu', ['menu' => $footerMenu, 'variant' => 'footer', 'items' => $menuService->buildMenuTree($footerMenu)])->render()
             : view('partials.platform-menu', ['location' => 'footer', 'variant' => 'footer'])->render();
 
-        $renderedHeaderHtml = !empty($headerBlocks)
-            ? app(\App\Services\ThemeBuilder\BlockRenderer::class)
-                ->setContext([
-                    'menu_html' => $headerMenuHtml,
-                    'site_name' => \App\Helpers\SiteHelper::siteName(),
-                ])
-                ->renderBlocks($headerBlocks)
-            : '';
+        $renderedHeaderHtml = '';
+        if (!empty($headerBlocks)) {
+            $headerRenderer = app(\App\Services\ThemeBuilder\BlockRenderer::class);
+            $headerRenderer->preloadMediaFor($headerBlocks);
+            $renderedHeaderHtml = $headerRenderer->setContext([
+                'menu_html' => $headerMenuHtml,
+                'site_name' => \App\Helpers\SiteHelper::siteName(),
+                'current_url' => url()->current(),
+            ])->renderBlocks($headerBlocks);
+        }
         $hasNavHeaderBlock = str_contains($renderedHeaderHtml, 'tb-nav-header');
     @endphp
     @if($showHeader && !empty($headerBlocks))

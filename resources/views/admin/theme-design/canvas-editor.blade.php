@@ -1215,15 +1215,23 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                     </div>
 
                     {{-- Advanced Tab --}}
-                    <div x-show="selectedTab === 'advanced'" class="px-4 py-4 space-y-4">
-                        <div x-show="selectedEditorCapabilities.allowCustomCss" data-inspector-group="advanced" data-inspector-field="customClass">
-                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">کلاس CSS سفارشی</label>
-                            <input type="text" :value="selectedBlock.style?.customClass ?? ''" @input.debounce.300ms="updateStyle('customClass', $event.target.value)"
-                                placeholder="my-class another-class" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300 font-mono">
+                    <div x-show="selectedTab === 'advanced'" class="px-4 py-4 space-y-3">
+                        <div x-show="selectedEditorCapabilities.allowCustomCss" class="rounded-lg border border-slate-200 overflow-hidden" data-inspector-group="advanced" data-inspector-field="customClass">
+                            <button type="button" @click="toggleInspectorGroup('__adv_custom_css')" class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 text-right" :aria-expanded="isInspectorGroupOpen('__adv_custom_css') ? 'true' : 'false'">
+                                <span>کلاس CSS سفارشی</span>
+                                <svg aria-hidden="true" class="w-3.5 h-3.5 text-slate-400 transition-transform" :class="isInspectorGroupOpen('__adv_custom_css') ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                            </button>
+                            <div x-show="isInspectorGroupOpen('__adv_custom_css')" class="p-3 border-t border-slate-100">
+                                <input type="text" :value="selectedBlock.style?.customClass ?? ''" @input.debounce.300ms="updateStyle('customClass', $event.target.value)"
+                                    placeholder="my-class another-class" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300 font-mono">
+                            </div>
                         </div>
-                        <div data-inspector-group="visibility">
-                            <label class="block text-xs font-semibold text-slate-600 mb-2">نمایش در دستگاه‌ها</label>
-                            <div class="space-y-2">
+                        <div class="rounded-lg border border-slate-200 overflow-hidden" data-inspector-group="visibility">
+                            <button type="button" @click="toggleInspectorGroup('__adv_visibility')" class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 text-right" :aria-expanded="isInspectorGroupOpen('__adv_visibility') ? 'true' : 'false'">
+                                <span>نمایش در دستگاه‌ها</span>
+                                <svg aria-hidden="true" class="w-3.5 h-3.5 text-slate-400 transition-transform" :class="isInspectorGroupOpen('__adv_visibility') ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                            </button>
+                            <div x-show="isInspectorGroupOpen('__adv_visibility')" class="p-3 border-t border-slate-100 space-y-2">
                                 <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer" data-inspector-field="hideDesktop">
                                     <input type="checkbox" :checked="!!selectedBlock.style?.hideDesktop" @change="updateStyle('hideDesktop', $event.target.checked || '')" class="rounded">
                                     مخفی در دسکتاپ
@@ -1238,21 +1246,26 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 </label>
                             </div>
                         </div>
-                        <div data-inspector-group="animation" data-inspector-field="animation">
-                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">انیمیشن ورود</label>
-                            <select :value="selectedBlock.style?.animation ?? ''" @change="updateStyle('animation', $event.target.value)" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300">
-                                <option value="">بدون انیمیشن</option>
-                                <option value="fade-in">Fade In</option>
-                                <option value="slide-up">Slide Up</option>
-                                <option value="slide-right">Slide Right</option>
-                                <option value="zoom-in">Zoom In</option>
-                                <option value="bounce-in">Bounce In</option>
-                            </select>
-                        </div>
-                        <div x-show="selectedBlock.style?.animation && selectedBlock.style.animation !== ''" data-inspector-field="animationDuration">
-                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">مدت زمان (ثانیه)</label>
-                            <input type="number" min="0.2" max="3" step="0.1" :value="selectedBlock.style?.animationDuration ?? 0.6" @input.debounce.300ms="updateStyle('animationDuration', Number($event.target.value))"
-                                class="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                        <div class="rounded-lg border border-slate-200 overflow-hidden" data-inspector-group="animation" data-inspector-field="animation">
+                            <button type="button" @click="toggleInspectorGroup('__adv_animation')" class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 text-right" :aria-expanded="isInspectorGroupOpen('__adv_animation') ? 'true' : 'false'">
+                                <span>انیمیشن ورود</span>
+                                <svg aria-hidden="true" class="w-3.5 h-3.5 text-slate-400 transition-transform" :class="isInspectorGroupOpen('__adv_animation') ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                            </button>
+                            <div x-show="isInspectorGroupOpen('__adv_animation')" class="p-3 border-t border-slate-100 space-y-3">
+                                <select :value="selectedBlock.style?.animation ?? ''" @change="updateStyle('animation', $event.target.value)" class="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                                    <option value="">بدون انیمیشن</option>
+                                    <option value="fade-in">Fade In</option>
+                                    <option value="slide-up">Slide Up</option>
+                                    <option value="slide-right">Slide Right</option>
+                                    <option value="zoom-in">Zoom In</option>
+                                    <option value="bounce-in">Bounce In</option>
+                                </select>
+                                <div x-show="selectedBlock.style?.animation && selectedBlock.style.animation !== ''" data-inspector-field="animationDuration">
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">مدت زمان (ثانیه)</label>
+                                    <input type="number" min="0.2" max="3" step="0.1" :value="selectedBlock.style?.animationDuration ?? 0.6" @input.debounce.300ms="updateStyle('animationDuration', Number($event.target.value))"
+                                        class="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -1271,7 +1284,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 <template x-if="fieldGroupStart(propKey)">
                                     <button type="button" @click="toggleInspectorGroup(schemaDef.group)" class="w-full flex items-center justify-between mt-2 mb-3 pb-1 border-b border-slate-100 text-xs font-bold tracking-wide text-indigo-700 hover:text-indigo-900 text-right" :data-testid="'tb-field-group-' + propKey" :data-inspector-group="schemaDef.group || ''" :aria-expanded="isInspectorGroupOpen(schemaDef.group) ? 'true' : 'false'">
                                         <span x-text="schemaDef.group"></span>
-                                        <span class="text-[10px] text-slate-400 transition-transform" :class="isInspectorGroupOpen(schemaDef.group) ? 'rotate-180' : ''">▾</span>
+                                        <svg aria-hidden="true" class="w-3.5 h-3.5 text-slate-400 transition-transform shrink-0" :class="isInspectorGroupOpen(schemaDef.group) ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                                     </button>
                                 </template>
                                 <div x-show="!schemaDef.group || isInspectorGroupOpen(schemaDef.group)">
@@ -1287,7 +1300,6 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 {{-- ADR-082: range, responsive number/select, spacing,
                                      typography and shadow — the shared controls. --}}
                                 @include('theme-runtime::canvas.control-field')
-                                </div>
 
                                 <template x-if="schemaDef.type === 'string' && !['pack_slug', 'preset_slug', 'asset_version', 'preset_snapshot', 'icon_slug', 'svg_snapshot'].includes(propKey) && !isMediaControl(schemaDef, propKey, selectedBlock?.type) && !isColorControl(schemaDef, propKey, selectedBlock?.type)">
                                     <input
@@ -1838,6 +1850,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                         :data-testid="'tb-prop-' + propKey"
                                     ></textarea>
                                 </template>
+                                </div>
                             </div>
                         </template>
 
@@ -2854,7 +2867,7 @@ function canvasEditor() {
             }
 
             // Open any closed accordion/group if applicable
-            const targetGroup = this.selectedBlockSchema()?.[targetField]?.group || this.selectedBlockSchema()?.[altField]?.group;
+            const targetGroup = this.selectedSchema?.[targetField]?.group || this.selectedSchema?.[altField]?.group;
             if (targetGroup) {
                 this.openInspectorGroup(targetGroup);
             }
@@ -4398,6 +4411,7 @@ function canvasEditor() {
                     if (iframe) iframe.style.height = Math.max(400, d.height || 400) + 'px';
                     break;
                 case 'blockSelected': {
+                    const prevTab = this.selectedTab || 'content';
                     let path = this.findBlockPath(d.blockId);
                     if (!path && this.pages['__header__']?.blocks?.length) {
                         const hdrFound = this.findBlockPath(d.blockId, this.pages['__header__'].blocks);
@@ -4419,8 +4433,12 @@ function canvasEditor() {
                     }
                     if (path) {
                         this.showLeftSidebar = true;
-                        this.selectBlock(path);
-                        this.selectedLogicalItem = d.logicalGroup !== null && Number.isInteger(d.logicalIndex)
+                        const preserveLogicalTab = d.logicalGroup !== null && d.logicalGroup !== undefined;
+                        if (preserveLogicalTab) {
+                            this.selectedTab = prevTab;
+                        }
+                        this.selectBlock(path, preserveLogicalTab);
+                        this.selectedLogicalItem = d.logicalGroup !== null && d.logicalGroup !== undefined && Number.isInteger(d.logicalIndex)
                             ? { group: d.logicalGroup, index: d.logicalIndex }
                             : null;
                         if (this.selectedLogicalItem) {
@@ -4430,14 +4448,19 @@ function canvasEditor() {
                     break;
                 }
                 case 'reorderMbbItems': {
+                    const prevTab = this.selectedTab || 'content';
                     if (this.currentPage !== '__header__' && this.pages['__header__']?.blocks?.length) {
                         await this.switchPage('__header__');
                     }
                     const path = this.findBlockPath(d.blockId) || (this.pages['__header__']?.blocks?.length ? [0] : null);
                     if (path) {
+                        this.selectedTab = prevTab;
                         this.selectBlock(path, true);
-                        const schemaDef = this.selectedBlockSchema()?.mobile_bottom_bar_items || {};
+                        const schemaDef = this.selectedSchema?.mobile_bottom_bar_items || { storage: 'array' };
                         this.reorderStructuredItem('mobile_bottom_bar_items', d.fromIndex, d.toIndex, schemaDef);
+                        if (this.selectedLogicalItem?.group === 'mobile_bottom_bar_items' && this.selectedLogicalItem?.index === d.fromIndex) {
+                            this.selectedLogicalItem = { group: 'mobile_bottom_bar_items', index: d.toIndex };
+                        }
                     }
                     break;
                 }
@@ -4475,12 +4498,21 @@ function canvasEditor() {
                         this.showLeftSidebar = true;
                         this.selectedTab = activeTab;
                         this.selectBlock(path, true);
+                        if (d.logicalGroup !== null && d.logicalGroup !== undefined && Number.isInteger(d.logicalIndex)) {
+                            this.selectedLogicalItem = { group: d.logicalGroup, index: d.logicalIndex };
+                            if (d.logicalGroup === 'mobile_bottom_bar_items') {
+                                this.sendToIframe({ action: 'selectMbbItem', index: d.logicalIndex });
+                            }
+                        }
                         if (target || d.targetContent || d.targetStyle || d.targetAdvanced) {
                             this.focusInspectorTarget(target || d.targetContent, true, {
                                 content: d.targetContent,
                                 style: d.targetStyle,
                                 advanced: d.targetAdvanced
                             });
+                        }
+                        if (this.selectedLogicalItem) {
+                            this.$nextTick(() => document.querySelector(`[data-testid="tb-repeater-item-${this.selectedLogicalItem.group}-${this.selectedLogicalItem.index}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
                         }
                     }
                     break;
