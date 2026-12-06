@@ -336,6 +336,63 @@ body.tb-drag-active .tb-drop-zone {
         }
     }, true);
 
+    /* Canvas Drag & Drop for Mobile Bottom Bar items */
+    (function initCanvasMbbDragDrop() {
+        var dragFromIndex = null;
+        var dragBlockId = null;
+
+        document.addEventListener('pointerdown', function (e) {
+            var item = e.target.closest && e.target.closest('.tb-mbb-item[data-tb-mbb-index]');
+            if (item && !item.hasAttribute('draggable')) {
+                item.setAttribute('draggable', 'true');
+            }
+        }, true);
+
+        document.addEventListener('dragstart', function (e) {
+            var item = e.target.closest && e.target.closest('.tb-mbb-item[data-tb-mbb-index]');
+            if (!item) return;
+            var bar = item.closest('.tb-mobile-bottom-bar[data-tb-block-id]');
+            if (!bar) return;
+            dragFromIndex = parseInt(item.getAttribute('data-tb-mbb-index'), 10);
+            dragBlockId = bar.getAttribute('data-tb-block-id');
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(dragFromIndex));
+            }
+            item.style.opacity = '0.5';
+        }, true);
+
+        document.addEventListener('dragover', function (e) {
+            if (dragFromIndex === null) return;
+            var item = e.target.closest && e.target.closest('.tb-mbb-item[data-tb-mbb-index]');
+            if (!item) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        }, true);
+
+        document.addEventListener('drop', function (e) {
+            if (dragFromIndex === null) return;
+            var item = e.target.closest && e.target.closest('.tb-mbb-item[data-tb-mbb-index]');
+            if (!item) return;
+            e.preventDefault();
+            e.stopPropagation();
+            var toIndex = parseInt(item.getAttribute('data-tb-mbb-index'), 10);
+            var fromIndex = dragFromIndex;
+            var blockId = dragBlockId;
+            dragFromIndex = null;
+            dragBlockId = null;
+            if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex) || fromIndex === toIndex || !blockId) return;
+            notifyParent({ action: 'reorderMbbItems', blockId: blockId, fromIndex: fromIndex, toIndex: toIndex });
+        }, true);
+
+        document.addEventListener('dragend', function (e) {
+            var item = e.target.closest && e.target.closest('.tb-mbb-item[data-tb-mbb-index]');
+            if (item) item.style.opacity = '';
+            dragFromIndex = null;
+            dragBlockId = null;
+        }, true);
+    })();
+
     function selectBlock(blockId) {
         var prev = document.querySelector('[data-tb-block-id].tb-selected');
         if (prev) prev.classList.remove('tb-selected');

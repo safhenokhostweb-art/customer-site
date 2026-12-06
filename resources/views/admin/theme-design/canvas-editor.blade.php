@@ -2803,6 +2803,7 @@ function canvasEditor() {
                 'curved_wing_start': { content: 'curved_show_badge', style: 'curved_capsule_bg', advanced: 'burger_breakpoint', altContent: 'curved_badge_text' },
                 'curved_wing_end': { content: 'show_cart', style: 'action_icon_bg', advanced: 'sticky' },
                 'curved_center': { content: 'logo_image', style: 'curved_circle_bg_image', advanced: 'curved_hide_circle_on_scroll', altContent: 'logo_text' },
+                'mobile_bottom_bar': { content: 'mobile_bottom_bar_items', style: 'mobile_bottom_bar_bg', advanced: 'mobile_bottom_bar_safe_area', altContent: 'mobile_bottom_bar_enable' },
                 'curved_badge': { content: 'curved_badge_text', style: 'curved_topbar_social_bg', advanced: 'curved_badge_url' },
                 'curved_menu_start': { content: 'nav_links', style: 'menu_typography', advanced: 'burger_breakpoint', altStyle: 'curved_ribbon_bg' },
                 'curved_menu_end': { content: 'nav_links', style: 'menu_typography', advanced: 'burger_breakpoint', altStyle: 'curved_ribbon_bg' },
@@ -4395,6 +4396,18 @@ function canvasEditor() {
                         if (this.selectedLogicalItem) {
                             this.$nextTick(() => document.querySelector(`[data-testid="tb-repeater-item-${d.logicalGroup}-${d.logicalIndex}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
                         }
+                    }
+                    break;
+                }
+                case 'reorderMbbItems': {
+                    const path = this.findBlockPath(d.blockId) || (this.pages['__header__']?.blocks?.length ? [0] : null);
+                    if (path) {
+                        if (this.currentPage !== '__header__' && this.pages['__header__']?.blocks?.some(b => b.id === d.blockId)) {
+                            await this.switchPage('__header__');
+                        }
+                        this.selectBlock(path, true);
+                        const schemaDef = this.selectedBlockSchema()?.mobile_bottom_bar_items;
+                        this.reorderStructuredItem('mobile_bottom_bar_items', d.fromIndex, d.toIndex, schemaDef);
                     }
                     break;
                 }
