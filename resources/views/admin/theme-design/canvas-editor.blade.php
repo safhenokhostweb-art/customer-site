@@ -2854,6 +2854,10 @@ function canvasEditor() {
             }
 
             // Open any closed accordion/group if applicable
+            const targetGroup = this.selectedBlockSchema()?.[targetField]?.group || this.selectedBlockSchema()?.[altField]?.group;
+            if (targetGroup) {
+                this.openInspectorGroup(targetGroup);
+            }
             if (this.styleSection) {
                 const styleSectionMap = {
                     'fontSize': 'typography', 'fontWeight': 'typography', 'lineHeight': 'typography', 'textAlign': 'typography',
