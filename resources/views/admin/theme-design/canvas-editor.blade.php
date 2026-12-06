@@ -1344,8 +1344,8 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 <template x-if="schemaDef.type === 'repeater'">
                                     <div class="space-y-3" :data-testid="'tb-repeater-' + propKey">
                                         <template x-for="(item, itemIndex) in structuredItems(propKey, schemaDef)" :key="repeaterItemKey(item, itemIndex)">
-                                            <fieldset class="rounded-lg border bg-slate-50 p-3 space-y-3" :class="selectedLogicalItem?.group === propKey && selectedLogicalItem?.index === itemIndex ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200'" :data-testid="`tb-repeater-item-${propKey}-${itemIndex}`">
-                                                <legend class="px-1 text-[11px] font-semibold text-slate-500" x-text="`${schemaDef.label || propKey} ${itemIndex + 1}`"></legend>
+                                            <fieldset class="rounded-lg border bg-slate-50 p-3 space-y-3 transition" :class="[selectedLogicalItem?.group === propKey && selectedLogicalItem?.index === itemIndex ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200', repeaterDragState.propKey === propKey && repeaterDragState.overIndex === itemIndex ? 'border-indigo-400 ring-1 ring-indigo-200 opacity-80' : '']" :data-testid="`tb-repeater-item-${propKey}-${itemIndex}`" draggable="true" @dragstart="repeaterDragState = { propKey, fromIndex: itemIndex, overIndex: itemIndex }; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', String(itemIndex));" @dragover.prevent="if (repeaterDragState.propKey === propKey) { repeaterDragState.overIndex = itemIndex; if ($event.dataTransfer) $event.dataTransfer.dropEffect = 'move'; }" @drop.prevent="if (repeaterDragState.propKey === propKey) { const from = repeaterDragState.fromIndex ?? parseInt($event.dataTransfer.getData('text/plain'), 10); reorderStructuredItem(propKey, from, itemIndex, schemaDef); } repeaterDragState = { propKey: null, fromIndex: null, overIndex: null };" @dragend="repeaterDragState = { propKey: null, fromIndex: null, overIndex: null };">
+                                                <legend class="px-1 text-[11px] font-semibold text-slate-500 cursor-move select-none flex items-center gap-1"><span class="text-slate-400" aria-hidden="true">⠿</span><span x-text="`${schemaDef.label || propKey} ${itemIndex + 1}`"></span></legend>
                                                 <template x-for="(fieldDef, fieldKey) in schemaDef.fields" :key="fieldKey">
                                                     <div class="space-y-1.5">
                                                         <label class="block text-[11px] font-medium text-slate-600" :for="`tb-structured-${propKey}-${itemIndex}-${fieldKey}`" x-text="fieldDef.label || fieldKey"></label>
@@ -3418,6 +3418,15 @@ function canvasEditor() {
         removeStructuredItem(propKey, itemIndex, schemaDef) {
             const items = [...this.structuredItems(propKey, schemaDef)];
             items.splice(itemIndex, 1);
+            this.persistStructuredItems(propKey, schemaDef, items, true);
+        },
+        repeaterDragState: { propKey: null, fromIndex: null, overIndex: null },
+        reorderStructuredItem(propKey, fromIndex, toIndex, schemaDef) {
+            if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex) || fromIndex === toIndex) return;
+            const items = [...this.structuredItems(propKey, schemaDef)];
+            if (fromIndex < 0 || fromIndex >= items.length || toIndex < 0 || toIndex >= items.length) return;
+            const [moved] = items.splice(fromIndex, 1);
+            items.splice(toIndex, 0, moved);
             this.persistStructuredItems(propKey, schemaDef, items, true);
         },
         moveStructuredItem(propKey, itemIndex, direction, schemaDef) {
