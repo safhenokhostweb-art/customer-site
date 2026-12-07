@@ -61,6 +61,7 @@ class CanvasMarketplaceController extends Controller
                 'recentChanges' => $recentChanges,
                 'latestChangeFingerprint' => $latestFingerprint,
                 'hasUnseenChanges' => $hasUnseenChanges,
+                'isGranted' => false,
             ]);
         }
 
@@ -134,6 +135,7 @@ class CanvasMarketplaceController extends Controller
             unset($item);
         }
 
+        $hasAnyGrant = false;
         // Harmonize entitlement status & normalize item shape across catalog
         foreach (array_keys($emptyCatalog) as $group) {
             $catalog[$group] = array_values(array_filter($catalog[$group], static fn ($item): bool => is_array($item) && !empty($item['slug'])));
@@ -150,10 +152,13 @@ class CanvasMarketplaceController extends Controller
                 $ref = $kind . ':' . $slug;
                 $tplRef = AssetRef::KIND_TEMPLATE . ':' . $slug;
                 // An asset is granted if platform reported it or site already holds local grant
-                $isGranted = !empty($item['is_granted'])
+                $itemGranted = !empty($item['is_granted'])
                     || $siteEntitlements->hasGrant($ref)
                     || (in_array($kind, [AssetRef::KIND_HEADER, AssetRef::KIND_FOOTER, AssetRef::KIND_SECTION], true) && $siteEntitlements->hasGrant($tplRef));
-                $item['is_granted'] = $isGranted;
+                $item['is_granted'] = $itemGranted;
+                if ($itemGranted) {
+                    $hasAnyGrant = true;
+                }
             }
             unset($item);
         }
@@ -177,6 +182,7 @@ class CanvasMarketplaceController extends Controller
             'recentChanges' => $recentChanges,
             'latestChangeFingerprint' => $latestFingerprint,
             'hasUnseenChanges' => $hasUnseenChanges,
+            'isGranted' => $hasAnyGrant,
         ];
 
         try {

@@ -12,6 +12,7 @@
     $sections = $catalog['sections'] ?? [];
     $motions = $catalog['motions'] ?? [];
     $paidTemplates = $catalog['paid_templates'] ?? [];
+    $isGranted = (bool) ($isGranted ?? false);
     $isFreeAsset = static fn (array $asset): bool => (($asset['access_type'] ?? 'free') === 'free')
         && ((int) ($asset['discount_price'] ?? $asset['price'] ?? 0) <= 0);
 @endphp
@@ -822,9 +823,9 @@
             @forelse($paidTemplates as $item)
                 @php
                     $effectivePrice = (int) ($item['effective_price'] ?? ($item['discount_price'] ?? ($item['price'] ?? 0)));
-                    $isGranted = !empty($item['is_granted']);
+                    $itemIsGranted = !empty($item['is_granted']);
                 @endphp
-                <div x-show="matchesFilter(false, {{ $isGranted ? 'true' : 'false' }})" class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col justify-between hover:border-purple-200 transition">
+                <div x-show="matchesFilter(false, {{ ($itemIsGranted ?? false) ? 'true' : 'false' }})" class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col justify-between hover:border-purple-200 transition">
                     <div>
                         <div class="relative aspect-video bg-slate-100 overflow-hidden">
                             @if(!empty($item['preview_image']))
@@ -860,7 +861,7 @@
                     </div>
 
                     <div class="p-5 pt-3 border-t border-gray-100 space-y-2">
-                        @if($isGranted)
+                        @if($itemIsGranted ?? ($isGranted ?? false))
                             <div class="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 font-medium w-full justify-center">
                                 <x-core-ui::icon name="check" class="w-4 h-4 text-emerald-600" />
                                 <span>فعال روی سایت شما</span>
