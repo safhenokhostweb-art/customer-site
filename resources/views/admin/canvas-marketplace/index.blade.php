@@ -4,6 +4,7 @@
 
 @php
     use SaaSPlatform\ThemeRuntime\Access\AssetRef;
+    use SaaSPlatform\ThemeRuntime\Canvas\BaseStructureRegistry;
     $buttons = $catalog['buttons'] ?? [];
     $icons = $catalog['icons'] ?? [];
     $headers = $catalog['headers'] ?? [];
@@ -254,8 +255,8 @@
                         <div class="flex items-start justify-between gap-2">
                             <div>
                                 <span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">{{ $item['category_label'] ?? 'عمومی' }}</span>
-                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ $item['title'] }}</h3>
-                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $item['slug'] }}</div>
+                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ BaseStructureRegistry::formatDisplayName((string) $item['title'], AssetRef::KIND_BUTTON_PACK . ':' . $item['slug'], BaseStructureRegistry::isBasePresetSlug('button_list', (string) $item['slug'])) }}</h3>
+                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ AssetRef::KIND_BUTTON_PACK }}:{{ $item['slug'] }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
                                 @if(($item['access_type'] ?? '') === 'free')
@@ -340,8 +341,8 @@
                         <div class="flex items-start justify-between gap-2">
                             <div>
                                 <span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">{{ $item['category_label'] ?? 'طبیعت و اشیاء' }}</span>
-                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ $item['title'] }}</h3>
-                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $item['slug'] }}</div>
+                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ BaseStructureRegistry::formatDisplayName((string) $item['title'], AssetRef::KIND_ICON_PACK . ':' . $item['slug'], BaseStructureRegistry::isBasePresetSlug('icon_list', (string) $item['slug'])) }}</h3>
+                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ AssetRef::KIND_ICON_PACK }}:{{ $item['slug'] }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
                                 @if(($item['access_type'] ?? '') === 'free')
@@ -425,9 +426,11 @@
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
+                                @php($isBaseHdr = BaseStructureRegistry::isBasePresetSlug(AssetRef::KIND_HEADER, (string) $item['slug']))
                                 <span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">{{ $item['category_label'] ?? 'هدر' }}</span>
-                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ $item['title'] }}</h3>
-                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $item['slug'] }}</div>
+                                @if($isBaseHdr)<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-bold">ساختار پایه</span>@endif
+                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ BaseStructureRegistry::formatDisplayName((string) $item['title'], $isBaseHdr ? (string) BaseStructureRegistry::baseIdForFamily('header') : (AssetRef::KIND_HEADER . ':' . $item['slug']), $isBaseHdr) }}</h3>
+                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $isBaseHdr ? BaseStructureRegistry::baseIdForFamily('header') : (AssetRef::KIND_HEADER . ':' . $item['slug']) }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
                                 @if(($item['access_type'] ?? '') === 'free')
@@ -512,9 +515,11 @@
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
+                                @php($isBaseFtr = BaseStructureRegistry::isBasePresetSlug(AssetRef::KIND_FOOTER, (string) $item['slug']))
                                 <span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">{{ $item['category_label'] ?? 'فوتر' }}</span>
-                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ $item['title'] }}</h3>
-                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $item['slug'] }}</div>
+                                @if($isBaseFtr)<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-bold">ساختار پایه</span>@endif
+                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ BaseStructureRegistry::formatDisplayName((string) $item['title'], $isBaseFtr ? (string) BaseStructureRegistry::baseIdForFamily('footer') : (AssetRef::KIND_FOOTER . ':' . $item['slug']), $isBaseFtr) }}</h3>
+                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $isBaseFtr ? BaseStructureRegistry::baseIdForFamily('footer') : (AssetRef::KIND_FOOTER . ':' . $item['slug']) }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
                                 @if(($item['access_type'] ?? '') === 'free')
@@ -585,9 +590,11 @@
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
+                                @php($isBaseSec = BaseStructureRegistry::isBasePresetSlug(AssetRef::KIND_SECTION, (string) $item['slug']))
                                 <span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">{{ $item['category_label'] ?? 'سکشن' }}</span>
-                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ $item['title'] }}</h3>
-                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $item['slug'] }}</div>
+                                @if($isBaseSec)<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-bold">ساختار پایه</span>@endif
+                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ BaseStructureRegistry::formatDisplayName((string) $item['title'], $isBaseSec ? (string) BaseStructureRegistry::baseIdForFamily('section') : (AssetRef::KIND_SECTION . ':' . $item['slug']), $isBaseSec) }}</h3>
+                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $isBaseSec ? BaseStructureRegistry::baseIdForFamily('section') : (AssetRef::KIND_SECTION . ':' . $item['slug']) }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
                                 @if(($item['access_type'] ?? '') === 'free')
@@ -659,8 +666,8 @@
                         <div class="flex items-start justify-between gap-2">
                             <div>
                                 <span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">{{ $item['engine'] ?? 'Lottie' }}</span>
-                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ $item['title'] ?? $item['slug'] }}</h3>
-                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $item['slug'] }}</div>
+                                <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ BaseStructureRegistry::formatDisplayName((string) ($item['title'] ?? $item['slug']), AssetRef::KIND_MOTION . ':' . $item['slug'], false) }}</h3>
+                                <div class="text-xs text-gray-400 font-mono mt-0.5">{{ AssetRef::KIND_MOTION }}:{{ $item['slug'] }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
                                 @if(($item['access_type'] ?? 'free') === 'free')
@@ -756,8 +763,8 @@
                         <div class="p-5 space-y-2.5">
                             <div class="flex items-start justify-between gap-2">
                                 <div>
-                                    <h3 class="font-bold text-gray-900 text-base">{{ $item['title'] }}</h3>
-                                    <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $item['slug'] }}</div>
+                                    <h3 class="font-bold text-gray-900 text-base">{{ BaseStructureRegistry::formatDisplayName((string) $item['title'], AssetRef::KIND_TEMPLATE . ':' . $item['slug'], false) }}</h3>
+                                    <div class="text-xs text-gray-400 font-mono mt-0.5">{{ AssetRef::KIND_TEMPLATE }}:{{ $item['slug'] }}</div>
                                 </div>
                                 <span class="text-xs px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-bold shrink-0">
                                     {{ number_format($effectivePrice) }} تومان

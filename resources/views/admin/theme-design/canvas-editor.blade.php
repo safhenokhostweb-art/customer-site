@@ -24,6 +24,9 @@ $blockSchemas = collect($registry)->mapWithKeys(function ($d, $t) use ($siteEnti
         'modulePresentation' => $definition['modulePresentation'] ?? null,
         'liveStructureUpdate' => $definition['liveStructureUpdate'] ?? null,
         'is_container' => \App\Services\ThemeCanvas\BlockRegistry::isContainerType($t),
+        'unique_id' => $d['unique_id'] ?? ('block:' . $t),
+        'is_base_structure' => !empty($d['is_base_structure']),
+        'display_label' => $d['display_label'] ?? ($d['name'] ?? $t),
     ]];
 });
 $orderedCats  = ['layout','content','dynamic','ecommerce','marketing','utility','module'];
@@ -617,8 +620,9 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                             <template x-if="!isContainerType(node.block.type)">
                                 <span class="w-3 h-3 shrink-0"></span>
                             </template>
+                            <span x-show="isBaseStructureBlock(node.block)" class="text-[9px] px-1 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-bold shrink-0">ساختار پایه</span>
                             <span class="flex-1 truncate" :class="isSelectedPath(node.path) ? 'text-indigo-700 font-medium' : 'text-slate-700'"
-                                  x-text="node.block.props?.label ? (blockLabel(node.block.type) + ': ' + node.block.props.label) : blockLabel(node.block.type)"></span>
+                                  x-text="node.block.props?.label ? (blockDisplayTitle(node.block) + ': ' + node.block.props.label) : blockDisplayTitle(node.block)"></span>
                             {{-- TB5: hide-on-device badges --}}
                             <span x-show="node.block.style?.hideDesktop" class="text-[9px] bg-slate-200 text-slate-500 px-1 rounded shrink-0">D</span>
                             <span x-show="node.block.style?.hideTablet"  class="text-[9px] bg-slate-200 text-slate-500 px-1 rounded shrink-0">T</span>
@@ -726,13 +730,17 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                         @click="addBlock('{{ $blockType }}')"
                                         @dragstart="startDragBlock($event, '{{ $blockType }}')"
                                         @dragend="endDragBlock()"
-                                        x-show="isBlockVisible('{{ $blockType }}', '{{ addslashes($blockDef['name']) }}', '{{ addslashes($blockDef['description'] ?? '') }}')"
+                                        x-show="isBlockVisible('{{ $blockType }}', '{{ addslashes($blockDef['display_label'] ?? $blockDef['name']) }}', '{{ addslashes($blockDef['description'] ?? '') }}')"
                                         data-testid="tb-palette-add-{{ $blockType }}"
                                         class="flex flex-col items-start gap-1 p-2.5 rounded-lg border border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50 hover:shadow-sm transition text-right cursor-grab active:cursor-grabbing group"
                                         title="{{ $blockDef['description'] ?? $blockDef['name'] }}"
                                     >
                                         <div class="text-lg leading-none">{{ $blockEmoji[$blockType] ?? '🧩' }}</div>
-                                        <span class="text-[11px] font-medium text-slate-700 group-hover:text-indigo-700 leading-tight line-clamp-2">{{ $blockDef['name'] }}</span>
+                                        @if($blockDef['is_base_structure'] ?? false)
+                                            <span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-bold leading-none">ساختار پایه</span>
+                                        @endif
+                                        <span class="text-[11px] font-medium text-slate-700 group-hover:text-indigo-700 leading-tight line-clamp-2">{{ $blockDef['display_label'] ?? ($blockDef['name'] . ' [' . ($blockDef['unique_id'] ?? ('block:' . $blockType)) . ']') }}</span>
+                                        <span class="text-[9px] font-mono text-slate-400 leading-none" dir="ltr">{{ $blockDef['unique_id'] ?? ('block:' . $blockType) }}</span>
                                         @if(!empty($blockDef['description']))
                                             <span class="text-[9px] text-slate-400 leading-tight line-clamp-1">{{ $blockDef['description'] }}</span>
                                         @endif
@@ -872,9 +880,10 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
 
                     <div class="px-4 py-3 border-b border-slate-100 shrink-0">
                         <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <div :class="blockCategoryColor(selectedBlock.type)" class="w-2 h-2 rounded-full"></div>
-                                <span class="text-sm font-bold text-slate-800" x-text="blockLabel(selectedBlock.type)"></span>
+                                <span x-show="isBaseStructureBlock(selectedBlock)" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-bold">ساختار پایه</span>
+                                <span class="text-sm font-bold text-slate-800" x-text="blockDisplayTitle(selectedBlock)"></span>
                             </div>
                             <button @click="selectedPath = null; sendToIframe({action:'select', blockId:null})" class="text-slate-400 hover:text-slate-600 text-lg leading-none">×</button>
                         </div>
@@ -887,7 +896,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 <span class="text-slate-300 text-[10px]">›</span>
                             </template>
                         </div>
-                        <p class="text-[11px] text-slate-400 mt-1 font-mono" x-text="selectedBlock.type"></p>
+                        <p class="text-[11px] text-slate-400 mt-1 font-mono" dir="ltr" x-text="blockUniqueId(selectedBlock) + ' · ' + selectedBlock.type"></p>
                     </div>
 
 {{-- Block Actions (Move / Duplicate / Delete / Copy/Paste Style) — TB4: path-aware --}}
@@ -2180,7 +2189,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 </div>
                             </div>
                             <div class="p-3 w-full">
-                                <p class="text-xs font-semibold text-slate-800 truncate" x-text="tpl.name"></p>
+                                <p class="text-xs font-semibold text-slate-800 truncate" x-text="tpl.display_name || tpl.name"></p>
                                 <p class="text-[10px] text-slate-400 mt-0.5" x-text="tpl.category_label"></p>
                                 <p x-show="tpl.description" class="text-[10px] leading-relaxed text-slate-500 mt-1 line-clamp-2" x-text="tpl.description"></p>
                             </div>
@@ -3820,8 +3829,37 @@ function canvasEditor() {
             this.autoSaveAndReload();
         },
 
+        isBaseStructureBlock(block) {
+            if (!block) return false;
+            return !!(block.is_base_structure || block.base_id || BLOCK_SCHEMAS[block.type]?.is_base_structure);
+        },
+        blockUniqueId(block) {
+            if (!block) return '';
+            return block.asset_id || block.base_id || BLOCK_SCHEMAS[block.type]?.unique_id || ('block:' + block.type);
+        },
+        blockDisplayTitle(block) {
+            if (!block) return '';
+            const uid = this.blockUniqueId(block);
+            const label = this.blockLabel(block.type);
+            if (!uid || label.includes('[' + uid + ']')) return label;
+            return label + ' [' + uid + ']';
+        },
+        isProtectedBaseBlock(block) {
+            if (!block || !this.isBaseStructureBlock(block)) return false;
+            const zone = this.activePageKey;
+            if ((zone === '__header__' && block.type === 'nav_header') || (zone === '__footer__' && block.type === 'nav_footer')) {
+                const sameTypeCount = (this.blocks || []).filter(b => b?.type === block.type).length;
+                return sameTypeCount <= 1;
+            }
+            return false;
+        },
+
         removeSelected() {
             if (!this.selectedPath || this.selectedEditorCapabilities.lockedStructure) return;
+            if (this.isProtectedBaseBlock(this.selectedBlock)) {
+                this.showToast?.('ساختار پایه قابل حذف نیست.', 'error');
+                return;
+            }
             this.pushHistory();
             const siblings = this.getSiblingArray(this.selectedPath);
             if (!siblings) return;

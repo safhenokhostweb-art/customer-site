@@ -1243,7 +1243,11 @@ class ThemeDesignController extends Controller
             : $this->layoutService->resolveActiveFooterVariantKey($themeData);
 
         if ($variantKey === null) {
-            return $themeData[$region === 'header' ? 'header_blocks' : 'footer_blocks'] ?? [];
+            $fallback = $themeData[$region === 'header' ? 'header_blocks' : 'footer_blocks'] ?? [];
+            return \SaaSPlatform\ThemeRuntime\Canvas\BaseStructureRegistry::ensureZoneHasBaseStructure(
+                is_array($fallback) ? $fallback : [],
+                $region
+            );
         }
 
         $variants = $region === 'header'
@@ -1252,11 +1256,19 @@ class ThemeDesignController extends Controller
 
         foreach ($variants as $variant) {
             if (($variant['key'] ?? null) === $variantKey) {
-                return $variant['blocks'] ?? [];
+                $blocks = $variant['blocks'] ?? [];
+                return \SaaSPlatform\ThemeRuntime\Canvas\BaseStructureRegistry::ensureZoneHasBaseStructure(
+                    is_array($blocks) ? $blocks : [],
+                    $region
+                );
             }
         }
 
-        return $themeData[$region === 'header' ? 'header_blocks' : 'footer_blocks'] ?? [];
+        $fallback = $themeData[$region === 'header' ? 'header_blocks' : 'footer_blocks'] ?? [];
+        return \SaaSPlatform\ThemeRuntime\Canvas\BaseStructureRegistry::ensureZoneHasBaseStructure(
+            is_array($fallback) ? $fallback : [],
+            $region
+        );
     }
 
     public function canvasSaveGlobalStyles(Request $request): JsonResponse

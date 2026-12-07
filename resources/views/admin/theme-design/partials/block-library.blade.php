@@ -37,7 +37,8 @@
                         title="{{ $preset['description'] }}"
                 >
                     <div class="text-lg leading-none">{{ $preset['icon'] }}</div>
-                    <span class="text-[11px] font-semibold text-slate-700 hover:text-indigo-700 leading-tight line-clamp-2">{{ $preset['label'] }}</span>
+                    <span class="text-[11px] font-semibold text-slate-700 hover:text-indigo-700 leading-tight line-clamp-2">{{ $preset['display_label'] ?? ($preset['label'] . ' [' . ($preset['unique_id'] ?? ('catalog:' . $presetKey)) . ']') }}</span>
+                    <span class="text-[9px] font-mono text-slate-400 leading-none" dir="ltr">{{ $preset['unique_id'] ?? ('catalog:' . $presetKey) }}</span>
                     <div class="flex flex-wrap gap-1 mt-0.5">
                         @foreach($preset['fields'] as $field)
                             <span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-medium leading-none"
