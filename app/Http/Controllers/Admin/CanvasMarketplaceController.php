@@ -62,6 +62,7 @@ class CanvasMarketplaceController extends Controller
                 'latestChangeFingerprint' => $latestFingerprint,
                 'hasUnseenChanges' => $hasUnseenChanges,
                 'isGranted' => false,
+                'effectivePrice' => 0,
             ]);
         }
 
@@ -147,6 +148,9 @@ class CanvasMarketplaceController extends Controller
                 $item['title'] = (string) ($item['title'] ?? $slug);
                 $item['price'] = is_numeric($item['price'] ?? null) ? (int) $item['price'] : 0;
                 $item['discount_price'] = is_numeric($item['discount_price'] ?? null) ? (int) $item['discount_price'] : null;
+                $item['effective_price'] = is_numeric($item['effective_price'] ?? null)
+                    ? (int) $item['effective_price']
+                    : (int) ($item['discount_price'] ?? $item['price']);
                 $item['presets'] = is_array($item['presets'] ?? null) ? $item['presets'] : [];
 
                 $ref = $kind . ':' . $slug;
@@ -183,6 +187,7 @@ class CanvasMarketplaceController extends Controller
             'latestChangeFingerprint' => $latestFingerprint,
             'hasUnseenChanges' => $hasUnseenChanges,
             'isGranted' => $hasAnyGrant,
+            'effectivePrice' => 0,
         ];
 
         try {

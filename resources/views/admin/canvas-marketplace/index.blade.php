@@ -5,16 +5,28 @@
 @php
     use SaaSPlatform\ThemeRuntime\Access\AssetRef;
     use SaaSPlatform\ThemeRuntime\Canvas\BaseStructureRegistry;
-    $buttons = $catalog['buttons'] ?? [];
-    $icons = $catalog['icons'] ?? [];
-    $headers = $catalog['headers'] ?? [];
-    $footers = $catalog['footers'] ?? [];
-    $sections = $catalog['sections'] ?? [];
-    $motions = $catalog['motions'] ?? [];
-    $paidTemplates = $catalog['paid_templates'] ?? [];
+    $catalog = is_array($catalog ?? null) ? $catalog : [];
+    $buttons = is_array($catalog['buttons'] ?? null) ? $catalog['buttons'] : [];
+    $icons = is_array($catalog['icons'] ?? null) ? $catalog['icons'] : [];
+    $headers = is_array($catalog['headers'] ?? null) ? $catalog['headers'] : [];
+    $footers = is_array($catalog['footers'] ?? null) ? $catalog['footers'] : [];
+    $sections = is_array($catalog['sections'] ?? null) ? $catalog['sections'] : [];
+    $motions = is_array($catalog['motions'] ?? null) ? $catalog['motions'] : [];
+    $paidTemplates = is_array($catalog['paid_templates'] ?? null) ? $catalog['paid_templates'] : [];
+    $activeTab = (string) ($activeTab ?? 'buttons');
+    $typeFilter = (string) ($typeFilter ?? 'all');
+    $statusFilter = (string) ($statusFilter ?? 'all');
+    $recentChanges = ($recentChanges ?? null) instanceof \Illuminate\Support\Collection ? $recentChanges : collect();
+    $latestChangeFingerprint = (string) ($latestChangeFingerprint ?? '');
+    $hasUnseenChanges = (bool) ($hasUnseenChanges ?? false);
     $isGranted = (bool) ($isGranted ?? false);
+    $itemIsGranted = false;
+    $effectivePrice = (int) ($effectivePrice ?? 0);
+    $isBaseHdr = false;
+    $isBaseFtr = false;
+    $isBaseSec = false;
     $isFreeAsset = static fn (array $asset): bool => (($asset['access_type'] ?? 'free') === 'free')
-        && ((int) ($asset['discount_price'] ?? $asset['price'] ?? 0) <= 0);
+        && ((int) ($asset['effective_price'] ?? ($asset['discount_price'] ?? ($asset['price'] ?? 0))) <= 0);
 @endphp
 
 @section('content')
@@ -851,7 +863,7 @@
                                     <div class="text-xs text-gray-400 font-mono mt-0.5">{{ AssetRef::KIND_TEMPLATE }}:{{ $item['slug'] }}</div>
                                 </div>
                                 <span class="text-xs px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-bold shrink-0">
-                                    {{ number_format($effectivePrice) }} تومان
+                                    {{ number_format((int) ($effectivePrice ?? 0)) }} تومان
                                 </span>
                             </div>
                             @if(!empty($item['description']))
