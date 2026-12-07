@@ -359,7 +359,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog(@js($item))"
+                                <button type="button" @click="openChangelog({{ \Illuminate\Support\Js::from($item) }})"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -445,7 +445,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog(@js($item))"
+                                <button type="button" @click="openChangelog({{ \Illuminate\Support\Js::from($item) }})"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -521,7 +521,7 @@
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
-                                @php($isBaseHdr = BaseStructureRegistry::isBasePresetSlug(AssetRef::KIND_HEADER, (string) $item['slug']))
+                                @php $isBaseHdr = BaseStructureRegistry::isBasePresetSlug(AssetRef::KIND_HEADER, (string) $item['slug']); @endphp
                                 <span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">{{ $item['category_label'] ?? 'هدر' }}</span>
                                 @if($isBaseHdr)<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-bold">ساختار پایه</span>@endif
                                 <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ BaseStructureRegistry::formatDisplayName((string) $item['title'], $isBaseHdr ? (string) BaseStructureRegistry::baseIdForFamily('header') : (AssetRef::KIND_HEADER . ':' . $item['slug']), $isBaseHdr) }}</h3>
@@ -533,7 +533,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog(@js($item))"
+                                <button type="button" @click="openChangelog({{ \Illuminate\Support\Js::from($item) }})"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -547,16 +547,19 @@
                             <div>امکان استفاده مستقیم در بخش Header تمام صفحات Canvas</div>
                         </div>
 
+                        @php
+                            $headerPreviewPayload = [
+                                'title' => $item['title'] ?? '',
+                                'slug' => $item['slug'] ?? '',
+                                'category_label' => $item['category_label'] ?? '',
+                                'access_type' => $item['access_type'] ?? 'free',
+                                'price' => $item['price'] ?? 0,
+                                'discount_price' => $item['discount_price'] ?? null,
+                                'is_granted' => !empty($item['is_granted']),
+                            ];
+                        @endphp
                         <button type="button"
-                                @click="openHeaderPreview(@js([
-                                    'title' => $item['title'] ?? '',
-                                    'slug' => $item['slug'] ?? '',
-                                    'category_label' => $item['category_label'] ?? '',
-                                    'access_type' => $item['access_type'] ?? 'free',
-                                    'price' => $item['price'] ?? 0,
-                                    'discount_price' => $item['discount_price'] ?? null,
-                                    'is_granted' => !empty($item['is_granted']),
-                                ]))"
+                                @click="openHeaderPreview({{ \Illuminate\Support\Js::from($headerPreviewPayload) }})"
                                 class="w-full py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition flex items-center justify-center gap-1.5">
                             <x-core-ui::icon name="eye" class="w-4 h-4" />
                             <span>پیش‌نمایش زنده</span>
@@ -611,7 +614,7 @@
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
-                                @php($isBaseFtr = BaseStructureRegistry::isBasePresetSlug(AssetRef::KIND_FOOTER, (string) $item['slug']))
+                                @php $isBaseFtr = BaseStructureRegistry::isBasePresetSlug(AssetRef::KIND_FOOTER, (string) $item['slug']); @endphp
                                 <span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">{{ $item['category_label'] ?? 'فوتر' }}</span>
                                 @if($isBaseFtr)<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-bold">ساختار پایه</span>@endif
                                 <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ BaseStructureRegistry::formatDisplayName((string) $item['title'], $isBaseFtr ? (string) BaseStructureRegistry::baseIdForFamily('footer') : (AssetRef::KIND_FOOTER . ':' . $item['slug']), $isBaseFtr) }}</h3>
@@ -623,7 +626,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog(@js($item))"
+                                <button type="button" @click="openChangelog({{ \Illuminate\Support\Js::from($item) }})"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -686,7 +689,7 @@
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
-                                @php($isBaseSec = BaseStructureRegistry::isBasePresetSlug(AssetRef::KIND_SECTION, (string) $item['slug']))
+                                @php $isBaseSec = BaseStructureRegistry::isBasePresetSlug(AssetRef::KIND_SECTION, (string) $item['slug']); @endphp
                                 <span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">{{ $item['category_label'] ?? 'سکشن' }}</span>
                                 @if($isBaseSec)<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-bold">ساختار پایه</span>@endif
                                 <h3 class="font-bold text-gray-900 text-base mt-1.5">{{ BaseStructureRegistry::formatDisplayName((string) $item['title'], $isBaseSec ? (string) BaseStructureRegistry::baseIdForFamily('section') : (AssetRef::KIND_SECTION . ':' . $item['slug']), $isBaseSec) }}</h3>
@@ -698,7 +701,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog(@js($item))"
+                                <button type="button" @click="openChangelog({{ \Illuminate\Support\Js::from($item) }})"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -771,7 +774,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog(@js($item))"
+                                <button type="button" @click="openChangelog({{ \Illuminate\Support\Js::from($item) }})"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -850,7 +853,7 @@
                             <span class="absolute top-2 right-2 text-[11px] px-2.5 py-0.5 rounded-full bg-white/95 text-gray-700 font-semibold shadow-xs">
                                 {{ $item['category_label'] ?? ($item['type_label'] ?? 'قالب پولی') }}
                             </span>
-                            <button type="button" @click="openPreview(@js($item))"
+                            <button type="button" @click="openPreview({{ \Illuminate\Support\Js::from($item) }})"
                                     class="absolute bottom-2 left-2 text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white font-medium transition cursor-pointer">
                                 مشاهده پیش‌نمایش
                             </button>

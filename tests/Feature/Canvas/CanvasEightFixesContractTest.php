@@ -52,6 +52,13 @@ class CanvasEightFixesContractTest extends TestCase
         $this->assertStringContainsString('function markChangesSeen', $controller);
         $this->assertStringContainsString('دارایی‌های قیمت‌دار بدون تکمیل پرداخت امکان افزودن به سایت را ندارند', $controller);
         $this->assertStringContainsString('sha1(\'version|\' . $kind . \'|\' . $slug . \'|\' . $verStr)', $sync);
+
+        $compiled = \Illuminate\Support\Facades\Blade::compileString($view);
+        $this->assertStringNotContainsString('{{--', $compiled);
+        $this->assertStringNotContainsString('--}}', $compiled);
+        $this->assertStringNotContainsString('@if(', $compiled);
+        $this->assertStringNotContainsString('@forelse(', $compiled);
+        $this->assertStringNotContainsString('@php(', $compiled);
     }
 
     public function test_marketplace_index_handles_platform_failure_and_malformed_catalog_without_500(): void

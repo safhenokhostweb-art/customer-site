@@ -89,7 +89,12 @@ class CanvasMarketplaceController extends Controller
 
         foreach (array_keys($emptyCatalog) as $group) {
             if (!isset($catalog[$group]) || !is_array($catalog[$group])) {
-                $catalog[$group] = [];
+                $alias = match ($group) {
+                    'buttons' => $catalog['button_packs'] ?? null,
+                    'icons' => $catalog['icon_packs'] ?? null,
+                    default => null,
+                };
+                $catalog[$group] = is_array($alias) ? $alias : [];
             }
         }
 
