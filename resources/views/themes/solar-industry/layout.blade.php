@@ -198,12 +198,12 @@
         nav[aria-label="مسیر"] { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
         nav[aria-label="مسیر"] a { color: #6b7280; text-decoration: none; }
         nav[aria-label="مسیر"] a:hover { text-decoration: underline; }
-        nav[role="navigation"] { margin-top: 2rem; }
-        nav[role="navigation"] ul { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
-        nav[role="navigation"] a, nav[role="navigation"] span { padding: 0.5rem 0.75rem; border-radius: 0.375rem; }
-        nav[role="navigation"] a { text-decoration: none; background: var(--tb-surface, #f3f4f6); color: var(--tb-text, #374151); }
-        nav[role="navigation"] a:hover { background: var(--tb-border, #e5e7eb); }
-        nav[role="navigation"] .relative span { background: var(--platform-primary, #4f46e5); color: white; }
+        nav[role="navigation"]:not(.tb-mobile-bottom-bar):not(.tb-nav-header) { margin-top: 2rem; }
+        nav[role="navigation"]:not(.tb-mobile-bottom-bar):not(.tb-nav-header) ul { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
+        nav[role="navigation"]:not(.tb-mobile-bottom-bar):not(.tb-nav-header) a, nav[role="navigation"]:not(.tb-mobile-bottom-bar):not(.tb-nav-header) span { padding: 0.5rem 0.75rem; border-radius: 0.375rem; }
+        nav[role="navigation"]:not(.tb-mobile-bottom-bar):not(.tb-nav-header) a { text-decoration: none; background: var(--tb-surface, #f3f4f6); color: var(--tb-text, #374151); }
+        nav[role="navigation"]:not(.tb-mobile-bottom-bar):not(.tb-nav-header) a:hover { background: var(--tb-border, #e5e7eb); }
+        nav[role="navigation"]:not(.tb-mobile-bottom-bar):not(.tb-nav-header) .relative span { background: var(--platform-primary, #4f46e5); color: white; }
         .theme-minimal .site-header { background: #fff !important; color: #111 !important; border-bottom: 1px solid #e5e7eb; }
         .theme-minimal .hero-section { background: #f9fafb !important; color: #111 !important; }
         .theme-dark body { background: #1f2937; color: #e5e7eb; }
@@ -501,6 +501,7 @@
             $renderedHeaderHtml = $headerRenderer->setContext([
                 'menu_html' => $headerMenuHtml,
                 'site_name' => \App\Helpers\SiteHelper::siteName(),
+                'site_logo_html' => view('components.site-brand', ['class' => 'tb-nav-header-logo'])->render(),
                 'current_url' => url()->current(),
             ])->renderBlocks($headerBlocks);
         }

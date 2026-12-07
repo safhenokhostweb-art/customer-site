@@ -32,7 +32,7 @@ html { scroll-behavior: smooth; }
     outline: 2px solid #4f46e5;
     box-shadow: 0 0 0 4px rgba(79,70,229,0.12);
 }
-[data-tb-block-id]::before {
+[data-tb-block-id]:not(.tb-mobile-bottom-bar)::before {
     content: attr(data-tb-block-type);
     display: none;
     position: absolute;
@@ -467,18 +467,15 @@ body.tb-drag-active .tb-drop-zone {
 
     function updateBlockHtml(blockId, html) {
         disableInlineEditing();
-        var tpl = document.createElement('template');
-        tpl.innerHTML = (html || '').trim();
-        var mbbSibling = tpl.content.querySelector('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"], .tb-mobile-bottom-bar[data-tb-block-type="nav_header_mobile_bottom_bar"]');
-        var existingBars = Array.from(document.querySelectorAll('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"]'));
-        existingBars.forEach(function (el) {
-            if (el.parentNode) el.parentNode.removeChild(el);
-        });
         var replaced = ThemeCanvasRuntime.replaceNode(blockId, html);
-        if (mbbSibling && replaced && !replaced.contains(mbbSibling) && !document.querySelector('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"]')) {
-            replaced.after(mbbSibling);
-        } else if (!replaced && mbbSibling && existingBars.length && existingBars[0].parentNode) {
-            existingBars[0].parentNode.appendChild(mbbSibling);
+        if (!replaced) {
+            var tpl = document.createElement('template');
+            tpl.innerHTML = (html || '').trim();
+            var mbbSibling = tpl.content.querySelector('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"], .tb-mobile-bottom-bar[data-tb-block-type="nav_header_mobile_bottom_bar"]');
+            var existingBar = document.querySelector('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"]');
+            if (mbbSibling && existingBar && existingBar.parentNode) {
+                existingBar.replaceWith(mbbSibling);
+            }
         }
         syncColumnResizers();
         syncMbbDraggable();

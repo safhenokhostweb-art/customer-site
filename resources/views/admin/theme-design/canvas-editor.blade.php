@@ -2725,7 +2725,7 @@ function canvasEditor() {
         historyIndex:  -1,
         maxHistory:    25,
         // TB3-05: style sections
-        styleSection: { typography: true, colors: true, spacing: false, border: false, shadow: false, opacity: false },
+        styleSection: { typography: false, colors: false, spacing: false, border: false, shadow: false, opacity: false },
         inlineAutoSaveTimer: null,
         // TB3-07: media modal. `selected`/each image's identity is the
         // canonical CustomerMedia uuid, not a raw URL — MEDIA-4.
@@ -2792,26 +2792,30 @@ function canvasEditor() {
             return items;
         },
 
-        collapsedInspectorGroups: {},
+        openInspectorGroups: {},
         isInspectorGroupOpen(groupName) {
             if (!groupName) return true;
-            return this.collapsedInspectorGroups[groupName] !== true;
+            return this.openInspectorGroups[groupName] === true;
         },
         toggleInspectorGroup(groupName) {
             if (!groupName) return;
-            this.collapsedInspectorGroups = {
-                ...this.collapsedInspectorGroups,
-                [groupName]: !this.collapsedInspectorGroups[groupName],
+            this.openInspectorGroups = {
+                ...this.openInspectorGroups,
+                [groupName]: this.openInspectorGroups[groupName] !== true,
             };
         },
         openInspectorGroup(groupName) {
             if (!groupName) return;
-            if (this.collapsedInspectorGroups[groupName]) {
-                this.collapsedInspectorGroups = {
-                    ...this.collapsedInspectorGroups,
-                    [groupName]: false,
+            if (this.openInspectorGroups[groupName] !== true) {
+                this.openInspectorGroups = {
+                    ...this.openInspectorGroups,
+                    [groupName]: true,
                 };
             }
+        },
+        resetInspectorAccordions() {
+            this.openInspectorGroups = {};
+            this.styleSection = { typography: false, colors: false, spacing: false, border: false, shadow: false, opacity: false };
         },
         // ADR-076 section headers (fieldGroupStart) come from the
         // CanvasControls mixin, computed over the active tab's visible fields.
@@ -3854,6 +3858,9 @@ function canvasEditor() {
             const path = Array.isArray(pathOrIndex) ? pathOrIndex : (pathOrIndex >= 0 ? [pathOrIndex] : null);
             const isSameBlock = path && this.selectedPath && path.join(',') === this.selectedPath.join(',');
             this.selectedPath = path;
+            if (!isSameBlock) {
+                this.resetInspectorAccordions();
+            }
             if (!preserveTab && !isSameBlock) {
                 this.selectedTab = 'content';
             }

@@ -93,5 +93,68 @@ class MobileBottomBarContractTest extends TestCase
         $this->assertStringContainsString("selectMbbItem", $preview);
         $this->assertStringContainsString("reorderMbbItems", $editor);
         $this->assertStringContainsString("reorderMbbItems", $preview);
+
+        // Live preview does not clobber .tb-mobile-bottom-bar::before background layer
+        $this->assertStringContainsString('[data-tb-block-id]:not(.tb-mobile-bottom-bar)::before', $preview);
+
+        // All inspector accordions start collapsed and only open on click or dblclick target
+        $this->assertStringContainsString('styleSection: { typography: false, colors: false, spacing: false, border: false, shadow: false, opacity: false }', $editor);
+        $this->assertStringContainsString('openInspectorGroups: {}', $editor);
+        $this->assertStringContainsString('return this.openInspectorGroups[groupName] === true;', $editor);
+        $this->assertStringContainsString('this.resetInspectorAccordions();', $editor);
+        $this->assertStringContainsString('this.openInspectorGroup(targetGroup);', $editor);
+    }
+
+    public function test_runtime_replace_node_preserves_mbb_and_css_prevents_item_clipping(): void
+    {
+        $runtime = file_get_contents(base_path('vendor/saas-platform/modules-theme-runtime/resources/views/canvas/runtime.blade.php'));
+        $css = file_get_contents(base_path('vendor/saas-platform/modules-theme-runtime/resources/css/theme-runtime-header.css'));
+
+        $this->assertIsString($runtime);
+        $this->assertIsString($css);
+
+        $this->assertStringContainsString('function isMbbSibling(el)', $runtime);
+        $this->assertStringContainsString('trailingMbb', $runtime);
+        $this->assertStringContainsString('staleBars', $runtime);
+
+        $this->assertStringContainsString('flex:1 1 0%;', $css);
+        $this->assertStringContainsString('.tb-mobile-bottom-bar .tb-mbb-item{', $css);
+        $this->assertStringContainsString('.tb-mobile-bottom-bar .tb-mbb-item-label{', $css);
+        $this->assertStringContainsString('display:block;', $css);
+    }
+
+    public function test_non_home_layouts_do_not_leak_pagination_nav_styles_into_mobile_bottom_bar(): void
+    {
+        foreach (['views/themes/default/layout.blade.php', 'views/themes/solar-industry/layout.blade.php'] as $relPath) {
+            $layout = file_get_contents(resource_path($relPath));
+            $this->assertIsString($layout);
+            $this->assertStringContainsString('nav[role="navigation"]:not(.tb-mobile-bottom-bar):not(.tb-nav-header)', $layout);
+            $this->assertStringContainsString("'site_logo_html' => view('components.site-brand', ['class' => 'tb-nav-header-logo'])->render()", $layout);
+        }
+    }
+
+    public function test_mobile_bottom_bar_custom_css_is_isolated_to_mbb_and_travels_with_bar(): void
+    {
+        $renderer = app(BlockRenderer::class);
+        $renderer->setContext(['editor_mode' => true]);
+
+        $html = $renderer->renderBlock([
+            'id' => 'hdr-mbb-css',
+            'type' => 'nav_header',
+            'props' => [
+                'logo_text' => 'تست',
+                'custom_css' => '.tb-nav-header-link { color: #222222; }',
+                'mobile_bottom_bar_enable' => true,
+                'mobile_bottom_bar_custom_css' => '.tb-mobile-bottom-bar::before { background: #0f172a; } .tb-mbb-item { color: #f8fafc; }',
+                'mobile_bottom_bar_items' => [
+                    ['label' => 'خانه', 'url' => '/', 'icon' => 'home'],
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString('data-tb-hdr-css="tb-hdr-mbb-css"', $html);
+        $this->assertStringContainsString('data-tb-mbb-css="tb-hdr-mbb-css-mbb"', $html);
+        $this->assertStringContainsString('#tb-hdr-mbb-css-mbb::before{ background: #0f172a; }', $html);
+        $this->assertStringContainsString('#tb-hdr-mbb-css-mbb .tb-mbb-item{ color: #f8fafc; }', $html);
     }
 }
