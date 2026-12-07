@@ -236,7 +236,7 @@
                         </div>
                         <div class="text-left shrink-0 space-y-1">
                             <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">{{ $log->source_label }}</span>
-                            <p class="text-[11px] text-gray-400 font-mono" dir="ltr">{{ \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i') }}</p>
+                            <p class="text-[11px] text-gray-400 font-mono" dir="ltr">{{ \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i') ?: '—' }}</p>
                         </div>
                     </div>
                 @empty
@@ -1051,7 +1051,7 @@
                         </div>
                         <div class="text-left shrink-0 space-y-1">
                             <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">{{ $log->source_label }}</span>
-                            <p class="text-[11px] text-gray-400 font-mono" dir="ltr">{{ \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i') }}</p>
+                            <p class="text-[11px] text-gray-400 font-mono" dir="ltr">{{ \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i') ?: '—' }}</p>
                         </div>
                     </div>
                 @empty

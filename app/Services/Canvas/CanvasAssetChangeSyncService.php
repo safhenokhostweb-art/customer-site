@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use SaaSPlatform\ThemeRuntime\Canvas\AssetChangeDiff;
 use SaaSPlatform\ThemeRuntime\Canvas\PersianChangeNarrator;
 
@@ -100,25 +101,32 @@ class CanvasAssetChangeSyncService
                     }
                 }
 
+                $hasVersionsTable = Schema::hasTable('canvas_asset_versions');
                 foreach (($item['versions_history'] ?? []) as $version) {
                     if (!is_array($version) || empty($version['version'])) {
                         continue;
                     }
 
                     $verStr = (string) $version['version'];
-                    DB::table('canvas_asset_versions')->updateOrInsert(
-                        [
-                            'asset_kind' => $kind,
-                            'asset_slug' => $slug,
-                            'version'    => $verStr,
-                        ],
-                        [
-                            'changelog'   => $version['changelog'] ?? null,
-                            'is_current'  => (bool) ($version['is_current'] ?? false),
-                            'published_at' => $this->parseDate($version['published_at'] ?? null),
-                            'updated_at'  => now(),
-                        ]
-                    );
+                    if ($hasVersionsTable) {
+                        try {
+                            DB::table('canvas_asset_versions')->updateOrInsert(
+                                [
+                                    'asset_kind' => $kind,
+                                    'asset_slug' => $slug,
+                                    'version'    => $verStr,
+                                ],
+                                [
+                                    'changelog'    => $version['changelog'] ?? null,
+                                    'is_current'   => (bool) ($version['is_current'] ?? false),
+                                    'published_at' => $this->parseDate($version['published_at'] ?? null),
+                                    'updated_at'   => now(),
+                                ]
+                            );
+                        } catch (\Throwable $e) {
+                            Log::warning('Canvas asset version mirror skipped: ' . $e->getMessage());
+                        }
+                    }
 
                     // Ensure assets with version history (buttons, icons, headers, footers, sections, motions)
                     // also appear in the unified Canvas changelog feed even if no granular diff row exists yet.
@@ -198,21 +206,39 @@ class CanvasAssetChangeSyncService
      */
     public function recent(int $limit = 50): Collection
     {
-        return CanvasAssetChangeLog::query()
-            ->orderByDesc('occurred_at')
-            ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
+        try {
+            if (!Schema::hasTable('canvas_asset_change_logs')) {
+                return collect();
+            }
+
+            return CanvasAssetChangeLog::query()
+                ->orderByDesc('occurred_at')
+                ->orderByDesc('id')
+                ->limit($limit)
+                ->get();
+        } catch (\Throwable $e) {
+            Log::warning('Canvas asset recent changes query failed: ' . $e->getMessage());
+            return collect();
+        }
     }
 
     public function forAsset(string $kind, string $slug, int $limit = 15): Collection
     {
-        return CanvasAssetChangeLog::query()
-            ->forAsset($kind, $slug)
-            ->orderByDesc('occurred_at')
-            ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
+        try {
+            if (!Schema::hasTable('canvas_asset_change_logs')) {
+                return collect();
+            }
+
+            return CanvasAssetChangeLog::query()
+                ->forAsset($kind, $slug)
+                ->orderByDesc('occurred_at')
+                ->orderByDesc('id')
+                ->limit($limit)
+                ->get();
+        } catch (\Throwable $e) {
+            Log::warning('Canvas asset forAsset query failed: ' . $e->getMessage());
+            return collect();
+        }
     }
 
     /**
@@ -220,21 +246,39 @@ class CanvasAssetChangeSyncService
      */
     public function groupedByAsset(int $perAsset = 15): array
     {
-        return CanvasAssetChangeLog::query()
-            ->orderByDesc('occurred_at')
-            ->orderByDesc('id')
-            ->limit(2000)
-            ->get()
-            ->groupBy(fn (CanvasAssetChangeLog $l) => $l->asset_kind . ':' . $l->asset_slug)
-            ->map(fn (Collection $rows) => $rows->take($perAsset)->values())
-            ->all();
+        try {
+            if (!Schema::hasTable('canvas_asset_change_logs')) {
+                return [];
+            }
+
+            return CanvasAssetChangeLog::query()
+                ->orderByDesc('occurred_at')
+                ->orderByDesc('id')
+                ->limit(2000)
+                ->get()
+                ->groupBy(fn (CanvasAssetChangeLog $l) => $l->asset_kind . ':' . $l->asset_slug)
+                ->map(fn (Collection $rows) => $rows->take($perAsset)->values())
+                ->all();
+        } catch (\Throwable $e) {
+            Log::warning('Canvas asset groupedByAsset query failed: ' . $e->getMessage());
+            return [];
+        }
     }
 
     public function lastChangeAt(): ?CarbonInterface
     {
-        $value = CanvasAssetChangeLog::query()->max('occurred_at');
+        try {
+            if (!Schema::hasTable('canvas_asset_change_logs')) {
+                return null;
+            }
 
-        return $value ? Carbon::parse($value) : null;
+            $value = CanvasAssetChangeLog::query()->max('occurred_at');
+
+            return $value ? Carbon::parse($value) : null;
+        } catch (\Throwable $e) {
+            Log::warning('Canvas asset lastChangeAt query failed: ' . $e->getMessage());
+            return null;
+        }
     }
 
     /**
@@ -250,24 +294,35 @@ class CanvasAssetChangeSyncService
             return false;
         }
 
-        if (CanvasAssetChangeLog::query()->where('fingerprint', $fingerprint)->exists()) {
+        try {
+            if (!Schema::hasTable('canvas_asset_change_logs')) {
+                return false;
+            }
+
+            if (CanvasAssetChangeLog::query()->where('fingerprint', $fingerprint)->exists()) {
+                return false;
+            }
+
+            CanvasAssetChangeLog::firstOrCreate(
+                ['fingerprint' => $fingerprint],
+                [
+                    'asset_kind'   => $kind,
+                    'asset_slug'   => $slug,
+                    'version_from' => isset($row['version_from']) ? (string) $row['version_from'] : null,
+                    'version_to'   => isset($row['version_to']) ? (string) $row['version_to'] : null,
+                    'source'       => (string) ($row['source'] ?? CanvasAssetChangeLog::SOURCE_SAAS_ADMIN),
+                    'actor_id'     => null,
+                    'changes'      => is_array($row['changes'] ?? null) ? $row['changes'] : null,
+                    'summary_fa'   => (string) ($row['summary_fa'] ?? 'تغییر ثبت شد.'),
+                    'occurred_at'  => $this->parseDate($row['occurred_at'] ?? null) ?? now(),
+                ]
+            );
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('Canvas asset change log upsert failed: ' . $e->getMessage());
             return false;
         }
-
-        CanvasAssetChangeLog::create([
-            'asset_kind'   => $kind,
-            'asset_slug'   => $slug,
-            'version_from' => $row['version_from'] ?? null,
-            'version_to'   => $row['version_to'] ?? null,
-            'source'       => $row['source'] ?? CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
-            'actor_id'     => null,
-            'changes'      => $row['changes'] ?? null,
-            'summary_fa'   => (string) ($row['summary_fa'] ?? 'تغییر ثبت شد.'),
-            'fingerprint'  => $fingerprint,
-            'occurred_at'  => $this->parseDate($row['occurred_at'] ?? null) ?? now(),
-        ]);
-
-        return true;
     }
 
     private function parseDate(mixed $value): ?Carbon

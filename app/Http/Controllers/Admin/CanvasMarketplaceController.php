@@ -68,25 +68,53 @@ class CanvasMarketplaceController extends Controller
         $typeFilter = $request->query('type', 'all'); // all, free, paid
         $statusFilter = $request->query('status', 'all'); // all, owned, unowned
 
-        $catalog = $this->platform->canvasMarketplaceAssets();
-        if (empty($catalog['paid_templates'])) {
-            $catalog['paid_templates'] = $this->platform->paidTemplatesCatalog();
+        $emptyCatalog = ['buttons' => [], 'icons' => [], 'headers' => [], 'footers' => [], 'sections' => [], 'motions' => [], 'paid_templates' => []];
+        $loadError = null;
+
+        try {
+            $catalog = $this->platform->canvasMarketplaceAssets();
+            if (!is_array($catalog)) {
+                $catalog = [];
+            }
+            if (empty($catalog['paid_templates'])) {
+                $catalog['paid_templates'] = $this->platform->paidTemplatesCatalog();
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Canvas marketplace catalog load failed: ' . $e->getMessage());
+            $catalog = $emptyCatalog;
+            $loadError = 'ارتباط با سرور مارکت‌پلیس پلتفرم برقرار نشد. لطفاً لحظاتی دیگر دوباره تلاش کنید.';
         }
-        $siteEntitlements = $this->entitlements->current();
+
+        foreach (array_keys($emptyCatalog) as $group) {
+            if (!isset($catalog[$group]) || !is_array($catalog[$group])) {
+                $catalog[$group] = [];
+            }
+        }
+
+        try {
+            $siteEntitlements = $this->entitlements->current();
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Canvas marketplace entitlements load failed: ' . $e->getMessage());
+            $siteEntitlements = SiteAssetEntitlements::empty();
+        }
 
         // Phase 2 (Axis 2) — mirror the platform ledger locally first, then
         // attach the local per-asset history to each item so the modal shows
         // the freshest Persian sentences even if the feed call failed.
-        $this->changes->syncFromPlatform();
-        $this->changes->mirrorCatalog($catalog);
+        try {
+            $this->changes->syncFromPlatform();
+            $this->changes->mirrorCatalog($catalog);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Canvas marketplace change sync failed: ' . $e->getMessage());
+        }
         $changeFeed = $this->changes->groupedByAsset();
 
-        foreach (['buttons', 'icons', 'headers', 'footers', 'sections', 'motions', 'paid_templates'] as $group) {
-            if (!isset($catalog[$group]) || !is_array($catalog[$group])) {
-                continue;
-            }
-
+        foreach (array_keys($emptyCatalog) as $group) {
             foreach ($catalog[$group] as &$item) {
+                if (!is_array($item)) {
+                    $item = [];
+                    continue;
+                }
                 $ref = ($item['kind'] ?? '') . ':' . ($item['slug'] ?? '');
                 $local = $changeFeed[$ref] ?? collect();
 
@@ -98,7 +126,7 @@ class CanvasMarketplaceController extends Controller
                     'version_from' => $log->version_from,
                     'version_to'   => $log->version_to,
                     'occurred_at'  => $log->occurred_at?->format('Y-m-d H:i'),
-                    'occurred_at_jalali' => \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i'),
+                    'occurred_at_jalali' => $log->occurred_at ? \App\Helpers\Jalali::formatFa($log->occurred_at, 'Y/m/d H:i') : '',
                 ])->values()->all();
 
                 $item['last_change_at'] = $local->first()?->occurred_at?->format('Y-m-d H:i');
@@ -107,12 +135,8 @@ class CanvasMarketplaceController extends Controller
         }
 
         // Harmonize entitlement status across catalog
-        foreach (['buttons', 'icons', 'headers', 'footers', 'sections', 'motions', 'paid_templates'] as $group) {
-            if (!isset($catalog[$group]) || !is_array($catalog[$group])) {
-                $catalog[$group] = [];
-                continue;
-            }
-
+        foreach (array_keys($emptyCatalog) as $group) {
+            $catalog[$group] = array_values(array_filter($catalog[$group], static fn ($item): bool => is_array($item) && !empty($item['slug'])));
             foreach ($catalog[$group] as &$item) {
                 $kind = (string) ($item['kind'] ?? '');
                 $slug = (string) ($item['slug'] ?? '');
@@ -130,14 +154,18 @@ class CanvasMarketplaceController extends Controller
         $recentChanges = $this->changes->recent(30);
         $latestFingerprint = (string) ($recentChanges->first()?->fingerprint ?? '');
         $seenKey = 'canvas_changes_seen:' . (auth()->id() ?? 'guest');
-        $hasUnseenChanges = $latestFingerprint !== '' && \Illuminate\Support\Facades\Cache::get($seenKey) !== $latestFingerprint;
+        try {
+            $hasUnseenChanges = $latestFingerprint !== '' && \Illuminate\Support\Facades\Cache::get($seenKey) !== $latestFingerprint;
+        } catch (\Throwable) {
+            $hasUnseenChanges = false;
+        }
 
         return view('admin.canvas-marketplace.index', [
             'catalog' => $catalog,
             'activeTab' => $activeTab,
             'typeFilter' => $typeFilter,
             'statusFilter' => $statusFilter,
-            'error' => null,
+            'error' => $loadError,
             'changeFeed' => $changeFeed,
             'recentChanges' => $recentChanges,
             'latestChangeFingerprint' => $latestFingerprint,
@@ -147,16 +175,20 @@ class CanvasMarketplaceController extends Controller
 
     public function markChangesSeen(Request $request): JsonResponse
     {
-        $fingerprint = trim((string) $request->input('fingerprint', ''));
-        if ($fingerprint === '') {
-            $fingerprint = (string) ($this->changes->recent(1)->first()?->fingerprint ?? '');
-        }
-        if ($fingerprint !== '') {
-            $seenKey = 'canvas_changes_seen:' . (auth()->id() ?? 'guest');
-            \Illuminate\Support\Facades\Cache::forever($seenKey, $fingerprint);
-        }
+        try {
+            $fingerprint = trim((string) $request->input('fingerprint', ''));
+            if ($fingerprint === '') {
+                $fingerprint = (string) ($this->changes->recent(1)->first()?->fingerprint ?? '');
+            }
+            if ($fingerprint !== '') {
+                $seenKey = 'canvas_changes_seen:' . (auth()->id() ?? 'guest');
+                \Illuminate\Support\Facades\Cache::forever($seenKey, $fingerprint);
+            }
 
-        return response()->json(['success' => true, 'fingerprint' => $fingerprint]);
+            return response()->json(['success' => true, 'fingerprint' => $fingerprint]);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()]);
+        }
     }
 
     public function claim(Request $request): RedirectResponse
@@ -423,6 +455,12 @@ class CanvasMarketplaceController extends Controller
                 'success' => false,
                 'message' => $e->getMessage(),
             ], 404);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('applyHeaderStyle failed: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'خطا در اعمال استایل هدر: ' . $e->getMessage(),
+            ], 422);
         }
     }
 
@@ -447,6 +485,12 @@ class CanvasMarketplaceController extends Controller
                 'success' => false,
                 'message' => $e->getMessage(),
                 'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('headerStyleDefaults failed: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'خطا در دریافت تنظیمات پیش‌فرض پوسته.',
             ], 422);
         }
     }

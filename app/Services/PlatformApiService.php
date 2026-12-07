@@ -29,14 +29,26 @@ class PlatformApiService
 
     public function canvasMarketplaceAssets(): array
     {
-        $resp = $this->tenantGet('/api/canvas-marketplace');
-        return $resp->ok() ? ($resp->json('catalog') ?? []) : [];
+        try {
+            $resp = $this->tenantGet('/api/canvas-marketplace');
+            $catalog = $resp->ok() ? $resp->json('catalog') : [];
+            return is_array($catalog) ? $catalog : [];
+        } catch (\Throwable $e) {
+            Log::warning('canvasMarketplaceAssets failed: ' . $e->getMessage());
+            return [];
+        }
     }
 
     public function paidTemplatesCatalog(): array
     {
-        $resp = $this->tenantGet('/api/canvas-marketplace/paid-templates');
-        return $resp->ok() ? ($resp->json('templates') ?? []) : [];
+        try {
+            $resp = $this->tenantGet('/api/canvas-marketplace/paid-templates');
+            $templates = $resp->ok() ? $resp->json('templates') : [];
+            return is_array($templates) ? $templates : [];
+        } catch (\Throwable $e) {
+            Log::warning('paidTemplatesCatalog failed: ' . $e->getMessage());
+            return [];
+        }
     }
 
     /**
@@ -47,27 +59,42 @@ class PlatformApiService
      */
     public function canvasMarketplaceChanges(array $query = []): array
     {
-        $resp = $this->tenantGet('/api/canvas-marketplace/changes', $query);
-
-        return $resp->ok() ? ($resp->json('changes') ?? []) : [];
+        try {
+            $resp = $this->tenantGet('/api/canvas-marketplace/changes', $query);
+            $changes = $resp->ok() ? $resp->json('changes') : [];
+            return is_array($changes) ? $changes : [];
+        } catch (\Throwable $e) {
+            Log::warning('canvasMarketplaceChanges failed: ' . $e->getMessage());
+            return [];
+        }
     }
 
     public function canvasMarketplaceClaim(string $kind, string $key): array
     {
-        $resp = $this->tenantPost('/api/canvas-marketplace/claim', [
-            'asset_kind' => $kind,
-            'asset_key' => $key,
-        ]);
-        return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
+        try {
+            $resp = $this->tenantPost('/api/canvas-marketplace/claim', [
+                'asset_kind' => $kind,
+                'asset_key' => $key,
+            ]);
+            return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
+        } catch (\Throwable $e) {
+            Log::warning('canvasMarketplaceClaim failed: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم: ' . $e->getMessage()];
+        }
     }
 
     public function canvasMarketplacePurchase(string $kind, string $key, array $data = []): array
     {
-        $resp = $this->tenantPost('/api/canvas-marketplace/purchase', [
-            'asset_kind' => $kind,
-            'asset_key' => $key,
-        ] + $data);
-        return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
+        try {
+            $resp = $this->tenantPost('/api/canvas-marketplace/purchase', [
+                'asset_kind' => $kind,
+                'asset_key' => $key,
+            ] + $data);
+            return $resp->json() ?? ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم'];
+        } catch (\Throwable $e) {
+            Log::warning('canvasMarketplacePurchase failed: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'خطا در ارتباط با سرور پلتفرم: ' . $e->getMessage()];
+        }
     }
 
     /**
