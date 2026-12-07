@@ -6,6 +6,7 @@
      change. The layout's title is the correct one. --}}
 <style>
 *, *::before, *::after { box-sizing: border-box; }
+html, body { max-width: 100%; overflow-x: clip; }
 html { scroll-behavior: smooth; }
 {{-- Canvas fidelity fix (2026-09-20): this iframe is what the Theme
      Design Canvas editor's WYSIWYG surface actually shows to the site
@@ -31,6 +32,9 @@ html { scroll-behavior: smooth; }
 [data-tb-block-id].tb-selected {
     outline: 2px solid #4f46e5;
     box-shadow: 0 0 0 4px rgba(79,70,229,0.12);
+}
+.tb-mobile-bottom-bar[data-tb-block-id] {
+    outline-offset: -2px;
 }
 [data-tb-block-id]:not(.tb-mobile-bottom-bar)::before {
     content: attr(data-tb-block-type);
@@ -412,6 +416,23 @@ body.tb-drag-active .tb-drop-zone {
             if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex) || fromIndex === toIndex || !blockId) return;
             if (state.selectedMbbIndex === fromIndex) {
                 state.selectedMbbIndex = toIndex;
+            }
+            var barInner = item.closest('.tb-mobile-bottom-bar-inner');
+            if (barInner) {
+                var allItems = Array.from(barInner.querySelectorAll('.tb-mbb-item[data-tb-mbb-index]'));
+                var draggedEl = allItems[fromIndex];
+                var targetEl = allItems[toIndex];
+                if (draggedEl && targetEl && draggedEl !== targetEl) {
+                    if (fromIndex < toIndex) {
+                        targetEl.after(draggedEl);
+                    } else {
+                        targetEl.before(draggedEl);
+                    }
+                    Array.from(barInner.querySelectorAll('.tb-mbb-item[data-tb-mbb-index]')).forEach(function (el, idx) {
+                        el.setAttribute('data-tb-mbb-index', String(idx));
+                        el.setAttribute('data-tb-logical-index', String(idx));
+                    });
+                }
             }
             notifyParent({ action: 'reorderMbbItems', blockId: blockId, fromIndex: fromIndex, toIndex: toIndex });
         }, true);

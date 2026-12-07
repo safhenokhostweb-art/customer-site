@@ -3389,16 +3389,16 @@ function canvasEditor() {
                 return [];
             }
         },
-        persistStructuredItems(propKey, schemaDef, items, structuralChange = false) {
+        persistStructuredItems(propKey, schemaDef, items, structuralChange = false, immediate = false) {
             if (!this.selectedBlock) return;
             this.selectedBlock.props[propKey] = schemaDef?.storage === 'json'
                 ? JSON.stringify(items)
                 : items;
-            if (structuralChange && BLOCK_SCHEMAS[this.selectedBlock.type]?.liveStructureUpdate === 'document') {
+            if (structuralChange && BLOCK_SCHEMAS[this.selectedBlock.type]?.liveStructureUpdate === 'document' && this.selectedBlock.type !== 'nav_header') {
                 this.isDirty = true;
                 this.autoSaveAndReload();
             } else {
-                this.schedulePropUpdate();
+                this.schedulePropUpdate(null, null, immediate);
             }
         },
         newRepeaterId() {
@@ -3484,7 +3484,7 @@ function canvasEditor() {
             if (fromIndex < 0 || fromIndex >= items.length || toIndex < 0 || toIndex >= items.length) return;
             const [moved] = items.splice(fromIndex, 1);
             items.splice(toIndex, 0, moved);
-            this.persistStructuredItems(propKey, schemaDef, items, true);
+            this.persistStructuredItems(propKey, schemaDef, items, true, true);
         },
         moveStructuredItem(propKey, itemIndex, direction, schemaDef) {
             const items = [...this.structuredItems(propKey, schemaDef)];
@@ -4036,10 +4036,10 @@ function canvasEditor() {
                 }
             }
             this.isDirty = true;
-            this.autoSaveAndReload();
+            this.schedulePropUpdate(null, null, true);
         },
 
-        schedulePropUpdate(propKey = null, value = null) {
+        schedulePropUpdate(propKey = null, value = null, immediate = false) {
             // Optional explicit prop write (used by reordering controls such as
             // header_order) so a whole replacement array is assigned through one
             // reactive update; every existing zero-argument call is unchanged.
@@ -4048,7 +4048,11 @@ function canvasEditor() {
             }
             this.isDirty = true;
             clearTimeout(this.propUpdateTimer);
-            this.propUpdateTimer = setTimeout(() => this.pushPropUpdate(), 350);
+            if (immediate) {
+                this.pushPropUpdate();
+                return;
+            }
+            this.propUpdateTimer = setTimeout(() => this.pushPropUpdate(), 150);
         },
 
         async pushPropUpdate() {
@@ -4495,14 +4499,32 @@ function canvasEditor() {
                 case 'reorderMbbItems': {
                     const prevTab = this.selectedTab || 'content';
                     if (this.currentPage !== '__header__' && this.pages['__header__']?.blocks?.length) {
+                        const hdrBlocks = this.pages['__header__'].blocks;
+                        const hdrPath = this.findBlockPath(d.blockId, hdrBlocks) || [0];
+                        const hdrBlock = this.getBlockByPath(hdrPath, hdrBlocks);
+                        if (hdrBlock) {
+                            const raw = hdrBlock.props?.mobile_bottom_bar_items;
+                            const items = Array.isArray(raw) ? [...raw] : (typeof raw === 'string' && raw.trim() ? JSON.parse(raw) : []);
+                            if (Array.isArray(items) && d.fromIndex >= 0 && d.fromIndex < items.length && d.toIndex >= 0 && d.toIndex < items.length) {
+                                const [moved] = items.splice(d.fromIndex, 1);
+                                items.splice(d.toIndex, 0, moved);
+                                if (!hdrBlock.props) hdrBlock.props = {};
+                                hdrBlock.props.mobile_bottom_bar_items = items;
+                                this.isDirty = true;
+                            }
+                        }
                         await this.switchPage('__header__');
                     }
                     const path = this.findBlockPath(d.blockId) || (this.pages['__header__']?.blocks?.length ? [0] : null);
                     if (path) {
                         this.selectedTab = prevTab;
                         this.selectBlock(path, true);
-                        const schemaDef = this.selectedSchema?.mobile_bottom_bar_items || { storage: 'array' };
-                        this.reorderStructuredItem('mobile_bottom_bar_items', d.fromIndex, d.toIndex, schemaDef);
+                        if (this.currentPage === '__header__' && this.iframeReady) {
+                            const schemaDef = this.selectedSchema?.mobile_bottom_bar_items || { storage: 'array' };
+                            this.reorderStructuredItem('mobile_bottom_bar_items', d.fromIndex, d.toIndex, schemaDef);
+                        } else {
+                            this.pendingPropUpdate = true;
+                        }
                         if (this.selectedLogicalItem?.group === 'mobile_bottom_bar_items' && this.selectedLogicalItem?.index === d.fromIndex) {
                             this.selectedLogicalItem = { group: 'mobile_bottom_bar_items', index: d.toIndex };
                         }

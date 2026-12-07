@@ -46,6 +46,11 @@ class CanvasMarketplaceController extends Controller
 
         $platformUrl = config('platform.api_url') ?: config('site.platform_url');
         if (empty($platformUrl)) {
+            $recentChanges = $this->changes->recent(30);
+            $latestFingerprint = (string) ($recentChanges->first()?->fingerprint ?? '');
+            $seenKey = 'canvas_changes_seen:' . (auth()->id() ?? 'guest');
+            $hasUnseenChanges = $latestFingerprint !== '' && \Illuminate\Support\Facades\Cache::get($seenKey) !== $latestFingerprint;
+
             return view('admin.canvas-marketplace.index', [
                 'error' => 'اتصال به پلتفرم ابری SaaS پیکربندی نشده است.',
                 'catalog' => ['buttons' => [], 'icons' => [], 'headers' => [], 'footers' => [], 'sections' => [], 'motions' => [], 'paid_templates' => []],
@@ -53,7 +58,9 @@ class CanvasMarketplaceController extends Controller
                 'typeFilter' => 'all',
                 'statusFilter' => 'all',
                 'changeFeed' => $this->changes->groupedByAsset(),
-                'recentChanges' => $this->changes->recent(30),
+                'recentChanges' => $recentChanges,
+                'latestChangeFingerprint' => $latestFingerprint,
+                'hasUnseenChanges' => $hasUnseenChanges,
             ]);
         }
 
@@ -130,6 +137,11 @@ class CanvasMarketplaceController extends Controller
             }
         }
 
+        $recentChanges = $this->changes->recent(30);
+        $latestFingerprint = (string) ($recentChanges->first()?->fingerprint ?? '');
+        $seenKey = 'canvas_changes_seen:' . (auth()->id() ?? 'guest');
+        $hasUnseenChanges = $latestFingerprint !== '' && \Illuminate\Support\Facades\Cache::get($seenKey) !== $latestFingerprint;
+
         return view('admin.canvas-marketplace.index', [
             'catalog' => $catalog,
             'activeTab' => $activeTab,
@@ -137,8 +149,24 @@ class CanvasMarketplaceController extends Controller
             'statusFilter' => $statusFilter,
             'error' => null,
             'changeFeed' => $changeFeed,
-            'recentChanges' => $this->changes->recent(30),
+            'recentChanges' => $recentChanges,
+            'latestChangeFingerprint' => $latestFingerprint,
+            'hasUnseenChanges' => $hasUnseenChanges,
         ]);
+    }
+
+    public function markChangesSeen(Request $request): JsonResponse
+    {
+        $fingerprint = trim((string) $request->input('fingerprint', ''));
+        if ($fingerprint === '') {
+            $fingerprint = (string) ($this->changes->recent(1)->first()?->fingerprint ?? '');
+        }
+        if ($fingerprint !== '') {
+            $seenKey = 'canvas_changes_seen:' . (auth()->id() ?? 'guest');
+            \Illuminate\Support\Facades\Cache::forever($seenKey, $fingerprint);
+        }
+
+        return response()->json(['success' => true, 'fingerprint' => $fingerprint]);
     }
 
     public function claim(Request $request): RedirectResponse
@@ -150,6 +178,20 @@ class CanvasMarketplaceController extends Controller
 
         $kind = $data['asset_kind'];
         $key = $data['asset_key'];
+
+        // Server-side guard: never allow priced assets to be claimed without payment.
+        $catalog = $this->platform->canvasMarketplaceAssets();
+        foreach (['buttons', 'icons', 'headers', 'footers', 'sections', 'motions', 'paid_templates'] as $group) {
+            foreach (($catalog[$group] ?? []) as $item) {
+                if (($item['kind'] ?? '') === $kind && ($item['slug'] ?? '') === $key) {
+                    $effectivePrice = (int) ($item['discount_price'] ?? $item['price'] ?? 0);
+                    if (($item['access_type'] ?? 'free') !== 'free' || $effectivePrice > 0) {
+                        return redirect()->back()
+                            ->with('error', 'دارایی‌های قیمت‌دار بدون تکمیل پرداخت امکان افزودن به سایت را ندارند.');
+                    }
+                }
+            }
+        }
 
         $result = $this->platform->canvasMarketplaceClaim($kind, $key);
 

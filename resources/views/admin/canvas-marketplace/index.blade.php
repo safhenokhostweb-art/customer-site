@@ -12,6 +12,8 @@
     $sections = $catalog['sections'] ?? [];
     $motions = $catalog['motions'] ?? [];
     $paidTemplates = $catalog['paid_templates'] ?? [];
+    $isFreeAsset = static fn (array $asset): bool => (($asset['access_type'] ?? 'free') === 'free')
+        && ((int) ($asset['discount_price'] ?? $asset['price'] ?? 0) <= 0);
 @endphp
 
 @section('content')
@@ -22,6 +24,24 @@
     showChangelogModal: false,
     selectedChangelog: null,
     showAllChangesModal: false,
+    openChanges: false,
+    hasUnseenChanges: @json($hasUnseenChanges ?? false),
+    latestChangeFingerprint: @json($latestChangeFingerprint ?? ''),
+    async markChangesSeen() {
+        if (!this.hasUnseenChanges) return;
+        this.hasUnseenChanges = false;
+        try {
+            await fetch('{{ route('admin.canvas-marketplace.changes-seen') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ fingerprint: this.latestChangeFingerprint })
+            });
+        } catch (_) {}
+    },
     showPreviewModal: false,
     selectedPreview: null,
     showHeaderPreviewModal: false,
@@ -104,11 +124,16 @@
             <p class="text-sm text-gray-500 mt-1">کتابخانه‌های دکمه، آیکن‌های SVG اختصاصی، قالب‌های آماده هدر و موشن گرافیک‌ها را بررسی و به ویرایشگر سایت خود اضافه کنید.</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
-            <button type="button" @click="showAllChangesModal = true"
-                    class="inline-flex items-center gap-2 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium px-4 py-2.5 rounded-xl transition shadow-sm cursor-pointer">
+            <button type="button" @click="showAllChangesModal = true; markChangesSeen()"
+                    class="relative inline-flex items-center gap-2 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium px-4 py-2.5 rounded-xl transition shadow-sm cursor-pointer">
                 <span>📋</span>
                 <span>تاریخچه تغییرات دارایی‌های Canvas</span>
                 <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">{{ ($recentChanges ?? collect())->count() }}</span>
+                <span x-show="hasUnseenChanges" x-transition.opacity.duration.300ms
+                      class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
+                    <span>✨</span>
+                    <span>جدید</span>
+                </span>
             </button>
             <a href="{{ route('admin.theme-design.canvas') }}" target="_blank"
                class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition shadow-sm">
@@ -142,23 +167,39 @@
          Every real change (platform admin, theme update, this site's editor)
          is already narrated in plain Persian by the shared theme-runtime
          narrator, so it is rendered verbatim with its source and Jalali time. --}}
-    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3" x-data="{ openChanges: true }">
+    <div class="bg-white rounded-2xl border shadow-sm p-4 space-y-3 transition-all duration-300"
+         :class="hasUnseenChanges ? 'border-amber-300 ring-2 ring-amber-100' : 'border-gray-100'">
             <div class="flex items-center justify-between gap-3 flex-wrap">
                 <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <div class="relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors duration-300"
+                         :class="hasUnseenChanges ? 'bg-amber-50 text-amber-600' : 'bg-indigo-50 text-indigo-600'">
                         <x-core-ui::icon name="clock" class="w-4 h-4" />
+                        <span x-show="hasUnseenChanges" x-transition.scale.duration.300ms
+                              class="absolute -top-1 -right-1 flex h-3 w-3">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
+                        </span>
                     </div>
                     <div>
-                        <h2 class="text-sm font-bold text-gray-900">تاریخچه تغییرات دارایی‌های Canvas</h2>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-sm font-bold text-gray-900">تاریخچه تغییرات دارایی‌های Canvas</h2>
+                            <span x-show="hasUnseenChanges" x-transition.opacity.duration.300ms
+                                  class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-gradient-to-l from-amber-500 to-orange-500 text-white shadow-sm">
+                                <span>🔔</span>
+                                <span>تغییرات جدید ثبت شده</span>
+                            </span>
+                        </div>
                         <p class="text-[11px] text-gray-500">آخرین تغییرات ثبت‌شده در پنل مدیریت، به‌روزرسانی قالب‌ها و ویرایشگر سایت شما.</p>
                     </div>
                 </div>
-                <button type="button" @click="openChanges = !openChanges"
-                        class="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl transition cursor-pointer"
-                        x-text="openChanges ? 'بستن فهرست' : 'نمایش فهرست'"></button>
+                <button type="button" @click="openChanges = !openChanges; if (openChanges) markChangesSeen()"
+                        class="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-xl transition cursor-pointer"
+                        :class="hasUnseenChanges ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200' : 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100'">
+                    <span x-text="openChanges ? 'بستن فهرست' : (hasUnseenChanges ? 'مشاهده تغییرات جدید' : 'نمایش فهرست')"></span>
+                </button>
             </div>
 
-            <div x-show="openChanges" x-cloak class="space-y-2 max-h-72 overflow-y-auto pr-1">
+            <div x-show="openChanges" x-cloak x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 -translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="space-y-2 max-h-72 overflow-y-auto pr-1">
                 @forelse($recentChanges ?? collect() as $log)
                     <div class="p-3 rounded-xl border border-gray-100 bg-gray-50/70 flex items-start justify-between gap-3">
                         <div class="space-y-1 min-w-0">
@@ -259,7 +300,7 @@
                                 <div class="text-xs text-gray-400 font-mono mt-0.5">{{ AssetRef::KIND_BUTTON_PACK }}:{{ $item['slug'] }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
-                                @if(($item['access_type'] ?? '') === 'free')
+                                @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
@@ -299,7 +340,7 @@
                                 <x-core-ui::icon name="check" class="w-4 h-4 text-emerald-600" />
                                 <span>فعال روی سایت شما</span>
                             </div>
-                        @elseif(($item['access_type'] ?? '') === 'free')
+                        @elseif($isFreeAsset($item))
                             <form method="POST" action="{{ route('admin.canvas-marketplace.claim') }}" class="w-full">
                                 @csrf
                                 <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_BUTTON_PACK }}">
@@ -345,7 +386,7 @@
                                 <div class="text-xs text-gray-400 font-mono mt-0.5">{{ AssetRef::KIND_ICON_PACK }}:{{ $item['slug'] }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
-                                @if(($item['access_type'] ?? '') === 'free')
+                                @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
@@ -385,7 +426,7 @@
                                 <x-core-ui::icon name="check" class="w-4 h-4 text-emerald-600" />
                                 <span>فعال روی سایت شما</span>
                             </div>
-                        @elseif(($item['access_type'] ?? '') === 'free')
+                        @elseif($isFreeAsset($item))
                             <form method="POST" action="{{ route('admin.canvas-marketplace.claim') }}" class="w-full">
                                 @csrf
                                 <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_ICON_PACK }}">
@@ -433,7 +474,7 @@
                                 <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $isBaseHdr ? BaseStructureRegistry::baseIdForFamily('header') : (AssetRef::KIND_HEADER . ':' . $item['slug']) }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
-                                @if(($item['access_type'] ?? '') === 'free')
+                                @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
@@ -474,7 +515,7 @@
                                 <x-core-ui::icon name="check" class="w-4 h-4 text-emerald-600" />
                                 <span>فعال روی سایت شما</span>
                             </div>
-                        @elseif(($item['access_type'] ?? '') === 'free')
+                        @elseif($isFreeAsset($item))
                             <form method="POST" action="{{ route('admin.canvas-marketplace.claim') }}" class="w-full">
                                 @csrf
                                 <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_HEADER }}">
@@ -522,7 +563,7 @@
                                 <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $isBaseFtr ? BaseStructureRegistry::baseIdForFamily('footer') : (AssetRef::KIND_FOOTER . ':' . $item['slug']) }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
-                                @if(($item['access_type'] ?? '') === 'free')
+                                @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
@@ -549,7 +590,7 @@
                                 <x-core-ui::icon name="check" class="w-4 h-4 text-emerald-600" />
                                 <span>فعال روی سایت شما</span>
                             </div>
-                        @elseif(($item['access_type'] ?? '') === 'free')
+                        @elseif($isFreeAsset($item))
                             <form method="POST" action="{{ route('admin.canvas-marketplace.claim') }}" class="w-full">
                                 @csrf
                                 <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_FOOTER }}">
@@ -597,7 +638,7 @@
                                 <div class="text-xs text-gray-400 font-mono mt-0.5">{{ $isBaseSec ? BaseStructureRegistry::baseIdForFamily('section') : (AssetRef::KIND_SECTION . ':' . $item['slug']) }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
-                                @if(($item['access_type'] ?? '') === 'free')
+                                @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
@@ -624,7 +665,7 @@
                                 <x-core-ui::icon name="check" class="w-4 h-4 text-emerald-600" />
                                 <span>فعال روی سایت شما</span>
                             </div>
-                        @elseif(($item['access_type'] ?? '') === 'free')
+                        @elseif($isFreeAsset($item))
                             <form method="POST" action="{{ route('admin.canvas-marketplace.claim') }}" class="w-full">
                                 @csrf
                                 <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_SECTION }}">
@@ -670,7 +711,7 @@
                                 <div class="text-xs text-gray-400 font-mono mt-0.5">{{ AssetRef::KIND_MOTION }}:{{ $item['slug'] }}</div>
                             </div>
                             <div class="flex flex-col items-end gap-1">
-                                @if(($item['access_type'] ?? 'free') === 'free')
+                                @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
@@ -700,7 +741,7 @@
                                 <x-core-ui::icon name="check" class="w-4 h-4 text-emerald-600" />
                                 <span>فعال روی سایت شما</span>
                             </div>
-                        @elseif(($item['access_type'] ?? 'free') === 'free')
+                        @elseif($isFreeAsset($item))
                             <form method="POST" action="{{ route('admin.canvas-marketplace.claim') }}" class="w-full">
                                 @csrf
                                 <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_MOTION }}">
@@ -886,7 +927,7 @@
                             اعمال روی هدر پایه
                         </button>
                     </template>
-                    <template x-if="!headerPreview?.is_granted && headerPreview?.access_type === 'free'">
+                    <template x-if="!headerPreview?.is_granted && headerPreview?.access_type === 'free' && Number(headerPreview?.discount_price ?? headerPreview?.price ?? 0) <= 0">
                         <form method="POST" action="{{ route('admin.canvas-marketplace.claim') }}">
                             @csrf
                             <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_HEADER }}">
@@ -896,7 +937,7 @@
                             </button>
                         </form>
                     </template>
-                    <template x-if="!headerPreview?.is_granted && headerPreview?.access_type !== 'free'">
+                    <template x-if="!headerPreview?.is_granted && !(headerPreview?.access_type === 'free' && Number(headerPreview?.discount_price ?? headerPreview?.price ?? 0) <= 0)">
                         <form method="POST" action="{{ route('admin.canvas-marketplace.purchase') }}">
                             @csrf
                             <input type="hidden" name="asset_kind" value="{{ AssetRef::KIND_HEADER }}">
