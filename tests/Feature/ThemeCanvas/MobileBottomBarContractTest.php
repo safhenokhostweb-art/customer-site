@@ -118,7 +118,7 @@ class MobileBottomBarContractTest extends TestCase
         $this->assertStringContainsString('staleBars', $runtime);
 
         $this->assertStringContainsString('flex:1 1 0%;', $css);
-        $this->assertStringContainsString('.tb-mobile-bottom-bar .tb-mbb-item{', $css);
+        $this->assertStringContainsString('.tb-mobile-bottom-bar .tb-mbb-item,', $css);
         $this->assertStringContainsString('.tb-mobile-bottom-bar .tb-mbb-item-label{', $css);
         $this->assertStringContainsString('display:block;', $css);
     }
