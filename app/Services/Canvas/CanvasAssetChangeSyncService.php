@@ -90,9 +90,13 @@ class CanvasAssetChangeSyncService
                     continue;
                 }
 
+                $hasDirectChanges = false;
                 foreach (($item['change_log'] ?? []) as $row) {
                     if (is_array($row) && $this->upsertRemote($row + ['asset_kind' => $kind, 'asset_slug' => $slug])) {
                         $written++;
+                        $hasDirectChanges = true;
+                    } elseif (is_array($row) && !empty($row['fingerprint'])) {
+                        $hasDirectChanges = true;
                     }
                 }
 
@@ -101,11 +105,12 @@ class CanvasAssetChangeSyncService
                         continue;
                     }
 
+                    $verStr = (string) $version['version'];
                     DB::table('canvas_asset_versions')->updateOrInsert(
                         [
                             'asset_kind' => $kind,
                             'asset_slug' => $slug,
-                            'version'    => (string) $version['version'],
+                            'version'    => $verStr,
                         ],
                         [
                             'changelog'   => $version['changelog'] ?? null,
@@ -114,6 +119,29 @@ class CanvasAssetChangeSyncService
                             'updated_at'  => now(),
                         ]
                     );
+
+                    // Ensure assets with version history (buttons, icons, headers, footers, sections, motions)
+                    // also appear in the unified Canvas changelog feed even if no granular diff row exists yet.
+                    if (!$hasDirectChanges) {
+                        $title = trim((string) ($item['title'] ?? $slug));
+                        $changelogText = trim((string) ($version['changelog'] ?? ''));
+                        $summaryFa = $changelogText !== ''
+                            ? ($title . ': ' . $changelogText)
+                            : ('انتشار نسخه ' . $verStr . ' از ' . $title);
+                        $verFingerprint = sha1('version|' . $kind . '|' . $slug . '|' . $verStr);
+
+                        if ($this->upsertRemote([
+                            'asset_kind'   => $kind,
+                            'asset_slug'   => $slug,
+                            'version_to'   => $verStr,
+                            'source'       => CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+                            'summary_fa'   => $summaryFa,
+                            'fingerprint'  => $verFingerprint,
+                            'occurred_at'  => $version['published_at'] ?? null,
+                        ])) {
+                            $written++;
+                        }
+                    }
                 }
             }
         }

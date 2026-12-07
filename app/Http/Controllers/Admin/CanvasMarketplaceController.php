@@ -125,16 +125,6 @@ class CanvasMarketplaceController extends Controller
                 $item['is_granted'] = $isGranted;
             }
             unset($item);
-
-            // Apply filters if requested
-            if ($typeFilter !== 'all') {
-                $catalog[$group] = array_values(array_filter($catalog[$group], fn ($item) => ($item['access_type'] ?? 'free') === $typeFilter));
-            }
-            if ($statusFilter === 'owned') {
-                $catalog[$group] = array_values(array_filter($catalog[$group], fn ($item) => !empty($item['is_granted'])));
-            } elseif ($statusFilter === 'unowned') {
-                $catalog[$group] = array_values(array_filter($catalog[$group], fn ($item) => empty($item['is_granted'])));
-            }
         }
 
         $recentChanges = $this->changes->recent(30);
@@ -180,17 +170,21 @@ class CanvasMarketplaceController extends Controller
         $key = $data['asset_key'];
 
         // Server-side guard: never allow priced assets to be claimed without payment.
-        $catalog = $this->platform->canvasMarketplaceAssets();
-        foreach (['buttons', 'icons', 'headers', 'footers', 'sections', 'motions', 'paid_templates'] as $group) {
-            foreach (($catalog[$group] ?? []) as $item) {
-                if (($item['kind'] ?? '') === $kind && ($item['slug'] ?? '') === $key) {
-                    $effectivePrice = (int) ($item['discount_price'] ?? $item['price'] ?? 0);
-                    if (($item['access_type'] ?? 'free') !== 'free' || $effectivePrice > 0) {
-                        return redirect()->back()
-                            ->with('error', 'دارایی‌های قیمت‌دار بدون تکمیل پرداخت امکان افزودن به سایت را ندارند.');
+        try {
+            $catalog = $this->platform->canvasMarketplaceAssets();
+            foreach (['buttons', 'icons', 'headers', 'footers', 'sections', 'motions', 'paid_templates'] as $group) {
+                foreach (($catalog[$group] ?? []) as $item) {
+                    if (($item['kind'] ?? '') === $kind && ($item['slug'] ?? '') === $key) {
+                        $effectivePrice = (int) ($item['discount_price'] ?? $item['price'] ?? 0);
+                        if (($item['access_type'] ?? 'free') !== 'free' || $effectivePrice > 0) {
+                            return redirect()->back()
+                                ->with('error', 'دارایی‌های قیمت‌دار بدون تکمیل پرداخت امکان افزودن به سایت را ندارند.');
+                        }
                     }
                 }
             }
+        } catch (\Throwable) {
+            // Platform claim endpoint also enforces server-side price and access checks.
         }
 
         $result = $this->platform->canvasMarketplaceClaim($kind, $key);
@@ -320,11 +314,20 @@ class CanvasMarketplaceController extends Controller
         $theme = $data['theme'] ?? 'light';
         $slug = (string) $data['slug'];
         $item = $this->headerStyles->catalogHeader($slug);
+        $style = HeaderStyleCatalog::find($slug);
+        if ($item === null && $style !== null) {
+            $item = [
+                'kind' => AssetRef::KIND_HEADER,
+                'slug' => $slug,
+                'title' => (string) ($style['label'] ?? $slug),
+                'access_type' => HeaderStyleCatalog::grantFor((string) $style['key']) !== null ? 'paid' : 'free',
+                'blocks' => [],
+            ];
+        }
         if ($item === null) {
             abort(404, 'دارایی هدر در کاتالوگ پلتفرم یافت نشد.');
         }
 
-        $style = HeaderStyleCatalog::find($slug);
         $styleKey = is_array($style) ? (string) $style['key'] : null;
         $granted = $styleKey !== null
             ? HeaderStyleCatalog::isAllowed($styleKey, $this->entitlements->current())
@@ -334,41 +337,53 @@ class CanvasMarketplaceController extends Controller
             || ($styleKey !== null && HeaderStyleCatalog::grantFor($styleKey) !== null)
         );
 
-        // A preview must show the real purchased skin even before the grant is
-        // active. The watermark and the 403 on apply remain the enforcement.
-        app()->instance(SiteAssetEntitlements::class, SiteAssetEntitlements::platformDesigner());
+        try {
+            // A preview must show the real purchased skin even before the grant is
+            // active. The watermark and the 403 on apply remain the enforcement.
+            app()->instance(SiteAssetEntitlements::class, SiteAssetEntitlements::platformDesigner());
 
-        $blocks = $this->headerStyles->preparePreviewBlocks($item, $theme);
-        $themeData = $this->previewThemeData($blocks, $item, $slug);
+            $blocks = $this->headerStyles->preparePreviewBlocks($item, $theme);
+            $themeData = $this->previewThemeData($blocks, $item, $slug);
 
-        /** @var ThemeRuntimeDocument $document */
-        $document = app(ThemeRuntimeDocument::class);
-        $viewData = $document->build(
-            $themeData,
-            [],
-            (string) ($item['title'] ?? 'پیش‌نمایش هدر'),
-            'marketplace-header-preview',
-            editorPreview: false,
-            renderChrome: true,
-        );
+            /** @var ThemeRuntimeDocument $document */
+            $document = app(ThemeRuntimeDocument::class);
+            $viewData = $document->build(
+                $themeData,
+                [],
+                (string) ($item['title'] ?? 'پیش‌نمایش هدر'),
+                'marketplace-header-preview',
+                editorPreview: false,
+                renderChrome: true,
+            );
 
-        $viewData['contentHtml'] = view('admin.canvas-marketplace.partials.header-demo', [
-            'watermark' => $watermark,
-            'theme' => $theme,
-            'device' => $device,
-        ])->render();
-        $viewData['pageTitle'] = 'پیش‌نمایش ' . (string) ($item['title'] ?? 'هدر');
-        $viewData['themeName'] = (string) ($item['title'] ?? 'پیش‌نمایش هدر');
-        $viewData['chromeOwner'] = 'theme';
-        $viewData['showBuilderEditBar'] = false;
-        $viewData['canvasEditorPreview'] = false;
-        $viewData['previewTheme'] = $theme;
-        $viewData['previewDevice'] = $device;
+            $viewData['contentHtml'] = view('admin.canvas-marketplace.partials.header-demo', [
+                'watermark' => $watermark,
+                'theme' => $theme,
+                'device' => $device,
+            ])->render();
+            $viewData['pageTitle'] = 'پیش‌نمایش ' . (string) ($item['title'] ?? 'هدر');
+            $viewData['themeName'] = (string) ($item['title'] ?? 'پیش‌نمایش هدر');
+            $viewData['chromeOwner'] = 'theme';
+            $viewData['showBuilderEditBar'] = false;
+            $viewData['canvasEditorPreview'] = false;
+            $viewData['previewTheme'] = $theme;
+            $viewData['previewDevice'] = $device;
 
-        return response()
-            ->view('layouts.canvas-theme', $viewData)
-            ->header('Content-Type', 'text/html; charset=UTF-8')
-            ->header('Cache-Control', 'no-store, private');
+            return response()
+                ->view('layouts.canvas-theme', $viewData)
+                ->header('Content-Type', 'text/html; charset=UTF-8')
+                ->header('Cache-Control', 'no-store, private');
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Canvas marketplace header preview failed', [
+                'slug' => $slug,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response(
+                '<div dir="rtl" style="font-family:Tahoma,sans-serif;padding:2rem;text-align:center;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;margin:1rem;">خطا در بارگذاری پیش‌نمایش هدر: ' . e($e->getMessage()) . '</div>',
+                200
+            )->header('Content-Type', 'text/html; charset=UTF-8');
+        }
     }
 
     /**

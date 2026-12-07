@@ -4046,6 +4046,15 @@ function canvasEditor() {
             if (propKey && this.selectedBlock) {
                 this.selectedBlock.props[propKey] = value;
             }
+            if (this.selectedBlock?.type === 'nav_header' && this.iframeReady) {
+                try {
+                    this.sendToIframe({
+                        action: 'syncMbbStyles',
+                        blockId: this.selectedBlock.id,
+                        props: JSON.parse(JSON.stringify(this.selectedBlock.props || {}))
+                    });
+                } catch (_) {}
+            }
             this.isDirty = true;
             clearTimeout(this.propUpdateTimer);
             if (immediate) {

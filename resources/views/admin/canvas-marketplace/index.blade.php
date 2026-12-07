@@ -21,6 +21,34 @@
     activeTab: '{{ $activeTab ?? 'buttons' }}',
     filterType: '{{ $typeFilter ?? 'all' }}',
     filterStatus: '{{ $statusFilter ?? 'all' }}',
+    setTab(tab) {
+        this.activeTab = tab;
+        this.syncQuery();
+    },
+    setFilterType(type) {
+        this.filterType = type;
+        this.syncQuery();
+    },
+    setFilterStatus(status) {
+        this.filterStatus = status;
+        this.syncQuery();
+    },
+    matchesFilter(isFree, isGranted) {
+        if (this.filterType === 'free' && !isFree) return false;
+        if (this.filterType === 'paid' && isFree) return false;
+        if (this.filterStatus === 'owned' && !isGranted) return false;
+        if (this.filterStatus === 'unowned' && isGranted) return false;
+        return true;
+    },
+    syncQuery() {
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', this.activeTab);
+            url.searchParams.set('type', this.filterType);
+            url.searchParams.set('status', this.filterStatus);
+            window.history.replaceState({}, '', url.toString());
+        } catch (_) {}
+    },
     showChangelogModal: false,
     selectedChangelog: null,
     showAllChangesModal: false,
@@ -220,67 +248,80 @@
     {{-- Navigation Tabs & Filter Bar --}}
     <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 flex flex-wrap gap-3 items-center justify-between">
         <div class="flex flex-wrap gap-1.5">
-            <a href="{{ route('admin.canvas-marketplace.index', ['tab' => 'buttons', 'type' => $typeFilter, 'status' => $statusFilter]) }}"
-               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 {{ $activeTab === 'buttons' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100' }}">
+            <button type="button" @click="setTab('buttons')"
+               :class="activeTab === 'buttons' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'"
+               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 cursor-pointer">
                 <span>کتابخانه دکمه‌ها</span>
-                <span class="text-xs px-2 py-0.5 rounded-full {{ $activeTab === 'buttons' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600' }}">{{ count($buttons) }}</span>
-            </a>
+                <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTab === 'buttons' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600'">{{ count($buttons) }}</span>
+            </button>
 
-            <a href="{{ route('admin.canvas-marketplace.index', ['tab' => 'icons', 'type' => $typeFilter, 'status' => $statusFilter]) }}"
-               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 {{ $activeTab === 'icons' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100' }}">
+            <button type="button" @click="setTab('icons')"
+               :class="activeTab === 'icons' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'"
+               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 cursor-pointer">
                 <span>آیکن‌های اختصاصی</span>
-                <span class="text-xs px-2 py-0.5 rounded-full {{ $activeTab === 'icons' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600' }}">{{ count($icons) }}</span>
-            </a>
+                <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTab === 'icons' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600'">{{ count($icons) }}</span>
+            </button>
 
-            <a href="{{ route('admin.canvas-marketplace.index', ['tab' => 'headers', 'type' => $typeFilter, 'status' => $statusFilter]) }}"
-               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 {{ $activeTab === 'headers' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100' }}">
+            <button type="button" @click="setTab('headers')"
+               :class="activeTab === 'headers' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'"
+               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 cursor-pointer">
                 <span>قالب‌های هدر</span>
-                <span class="text-xs px-2 py-0.5 rounded-full {{ $activeTab === 'headers' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600' }}">{{ count($headers) }}</span>
-            </a>
+                <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTab === 'headers' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600'">{{ count($headers) }}</span>
+            </button>
 
-            <a href="{{ route('admin.canvas-marketplace.index', ['tab' => 'footers', 'type' => $typeFilter, 'status' => $statusFilter]) }}"
-               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 {{ $activeTab === 'footers' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100' }}">
+            <button type="button" @click="setTab('footers')"
+               :class="activeTab === 'footers' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'"
+               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 cursor-pointer">
                 <span>قالب‌های فوتر</span>
-                <span class="text-xs px-2 py-0.5 rounded-full {{ $activeTab === 'footers' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600' }}">{{ count($footers) }}</span>
-            </a>
+                <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTab === 'footers' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600'">{{ count($footers) }}</span>
+            </button>
 
-            <a href="{{ route('admin.canvas-marketplace.index', ['tab' => 'sections', 'type' => $typeFilter, 'status' => $statusFilter]) }}"
-               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 {{ $activeTab === 'sections' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100' }}">
+            <button type="button" @click="setTab('sections')"
+               :class="activeTab === 'sections' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'"
+               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 cursor-pointer">
                 <span>سکشن‌های آماده</span>
-                <span class="text-xs px-2 py-0.5 rounded-full {{ $activeTab === 'sections' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600' }}">{{ count($sections) }}</span>
-            </a>
+                <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTab === 'sections' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600'">{{ count($sections) }}</span>
+            </button>
 
-            <a href="{{ route('admin.canvas-marketplace.index', ['tab' => 'motions', 'type' => $typeFilter, 'status' => $statusFilter]) }}"
-               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 {{ $activeTab === 'motions' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100' }}">
+            <button type="button" @click="setTab('motions')"
+               :class="activeTab === 'motions' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'"
+               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 cursor-pointer">
                 <span>موشن گرافیک‌ها</span>
-                <span class="text-xs px-2 py-0.5 rounded-full {{ $activeTab === 'motions' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600' }}">{{ count($motions) }}</span>
-            </a>
+                <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTab === 'motions' ? 'bg-indigo-700 text-indigo-100' : 'bg-gray-100 text-gray-600'">{{ count($motions) }}</span>
+            </button>
 
-            <a href="{{ route('admin.canvas-marketplace.index', ['tab' => 'paid-templates', 'type' => $typeFilter, 'status' => $statusFilter]) }}"
-               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 {{ $activeTab === 'paid-templates' ? 'bg-purple-600 text-white shadow-sm' : 'text-purple-700 bg-purple-50 hover:bg-purple-100' }}">
+            <button type="button" @click="setTab('paid-templates')"
+               :class="activeTab === 'paid-templates' ? 'bg-purple-600 text-white shadow-sm' : 'text-purple-700 bg-purple-50 hover:bg-purple-100'"
+               class="px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 cursor-pointer">
                 <span>قالب‌های پولی</span>
-                <span class="text-xs px-2 py-0.5 rounded-full {{ $activeTab === 'paid-templates' ? 'bg-purple-700 text-purple-100' : 'bg-purple-100 text-purple-700' }}">{{ count($paidTemplates) }}</span>
-            </a>
+                <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTab === 'paid-templates' ? 'bg-purple-700 text-purple-100' : 'bg-purple-100 text-purple-700'">{{ count($paidTemplates) }}</span>
+            </button>
         </div>
 
         {{-- Filters (Free/Paid and Ownership) --}}
         <div class="flex items-center gap-2 flex-wrap">
             <div class="flex items-center gap-1 bg-gray-100 p-1 rounded-xl text-xs">
-                <a href="{{ route('admin.canvas-marketplace.index', ['tab' => $activeTab, 'type' => 'all', 'status' => $statusFilter]) }}"
-                   class="px-2.5 py-1 rounded-lg transition {{ $typeFilter === 'all' ? 'bg-white text-gray-900 font-bold shadow-2xs' : 'text-gray-500' }}">همه</a>
-                <a href="{{ route('admin.canvas-marketplace.index', ['tab' => $activeTab, 'type' => 'free', 'status' => $statusFilter]) }}"
-                   class="px-2.5 py-1 rounded-lg transition {{ $typeFilter === 'free' ? 'bg-emerald-600 text-white font-bold' : 'text-gray-500' }}">رایگان</a>
-                <a href="{{ route('admin.canvas-marketplace.index', ['tab' => $activeTab, 'type' => 'paid', 'status' => $statusFilter]) }}"
-                   class="px-2.5 py-1 rounded-lg transition {{ $typeFilter === 'paid' ? 'bg-purple-600 text-white font-bold' : 'text-gray-500' }}">پولی</a>
+                <button type="button" @click="setFilterType('all')"
+                   :class="filterType === 'all' ? 'bg-white text-gray-900 font-bold shadow-2xs' : 'text-gray-500'"
+                   class="px-2.5 py-1 rounded-lg transition cursor-pointer">همه</button>
+                <button type="button" @click="setFilterType('free')"
+                   :class="filterType === 'free' ? 'bg-emerald-600 text-white font-bold' : 'text-gray-500'"
+                   class="px-2.5 py-1 rounded-lg transition cursor-pointer">رایگان</button>
+                <button type="button" @click="setFilterType('paid')"
+                   :class="filterType === 'paid' ? 'bg-purple-600 text-white font-bold' : 'text-gray-500'"
+                   class="px-2.5 py-1 rounded-lg transition cursor-pointer">پولی</button>
             </div>
 
             <div class="flex items-center gap-1 bg-gray-100 p-1 rounded-xl text-xs">
-                <a href="{{ route('admin.canvas-marketplace.index', ['tab' => $activeTab, 'type' => $typeFilter, 'status' => 'all']) }}"
-                   class="px-2.5 py-1 rounded-lg transition {{ $statusFilter === 'all' ? 'bg-white text-gray-900 font-bold shadow-2xs' : 'text-gray-500' }}">همه وضعیت‌ها</a>
-                <a href="{{ route('admin.canvas-marketplace.index', ['tab' => $activeTab, 'type' => $typeFilter, 'status' => 'owned']) }}"
-                   class="px-2.5 py-1 rounded-lg transition {{ $statusFilter === 'owned' ? 'bg-indigo-600 text-white font-bold' : 'text-gray-500' }}">فعال روی سایت</a>
-                <a href="{{ route('admin.canvas-marketplace.index', ['tab' => $activeTab, 'type' => $typeFilter, 'status' => 'unowned']) }}"
-                   class="px-2.5 py-1 rounded-lg transition {{ $statusFilter === 'unowned' ? 'bg-indigo-600 text-white font-bold' : 'text-gray-500' }}">قابل دریافت</a>
+                <button type="button" @click="setFilterStatus('all')"
+                   :class="filterStatus === 'all' ? 'bg-white text-gray-900 font-bold shadow-2xs' : 'text-gray-500'"
+                   class="px-2.5 py-1 rounded-lg transition cursor-pointer">همه وضعیت‌ها</button>
+                <button type="button" @click="setFilterStatus('owned')"
+                   :class="filterStatus === 'owned' ? 'bg-indigo-600 text-white font-bold' : 'text-gray-500'"
+                   class="px-2.5 py-1 rounded-lg transition cursor-pointer">فعال روی سایت</button>
+                <button type="button" @click="setFilterStatus('unowned')"
+                   :class="filterStatus === 'unowned' ? 'bg-indigo-600 text-white font-bold' : 'text-gray-500'"
+                   class="px-2.5 py-1 rounded-lg transition cursor-pointer">قابل دریافت</button>
             </div>
         </div>
     </div>
@@ -288,10 +329,10 @@
     {{-- ===================================================================== --}}
     {{-- TAB 1: BUTTONS --}}
     {{-- ===================================================================== --}}
-    @if($activeTab === 'buttons')
+    <div x-show="activeTab === 'buttons'" x-cloak>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             @forelse($buttons as $item)
-                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
+                <div x-show="matchesFilter({{ $isFreeAsset($item) ? 'true' : 'false' }}, {{ !empty($item['is_granted']) ? 'true' : 'false' }})" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
@@ -305,7 +346,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog({{ json_encode($item) }})"
+                                <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -369,15 +410,15 @@
                 </div>
             @endforelse
         </div>
-    @endif
+    </div>
 
     {{-- ===================================================================== --}}
     {{-- TAB 2: ICONS --}}
     {{-- ===================================================================== --}}
-    @if($activeTab === 'icons')
+    <div x-show="activeTab === 'icons'" x-cloak>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             @forelse($icons as $item)
-                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
+                <div x-show="matchesFilter({{ $isFreeAsset($item) ? 'true' : 'false' }}, {{ !empty($item['is_granted']) ? 'true' : 'false' }})" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
@@ -391,7 +432,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog({{ json_encode($item) }})"
+                                <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -455,15 +496,15 @@
                 </div>
             @endforelse
         </div>
-    @endif
+    </div>
 
     {{-- ===================================================================== --}}
     {{-- TAB 3: HEADERS --}}
     {{-- ===================================================================== --}}
-    @if($activeTab === 'headers')
+    <div x-show="activeTab === 'headers'" x-cloak>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             @forelse($headers as $item)
-                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
+                <div x-show="matchesFilter({{ $isFreeAsset($item) ? 'true' : 'false' }}, {{ !empty($item['is_granted']) ? 'true' : 'false' }})" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
@@ -479,7 +520,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog({{ json_encode($item) }})"
+                                <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -494,14 +535,15 @@
                         </div>
 
                         <button type="button"
-                                @click="openHeaderPreview({{ json_encode([
+                                @click="openHeaderPreview(@js([
                                     'title' => $item['title'] ?? '',
                                     'slug' => $item['slug'] ?? '',
                                     'category_label' => $item['category_label'] ?? '',
                                     'access_type' => $item['access_type'] ?? 'free',
                                     'price' => $item['price'] ?? 0,
+                                    'discount_price' => $item['discount_price'] ?? null,
                                     'is_granted' => !empty($item['is_granted']),
-                                ]) }})"
+                                ]))"
                                 class="w-full py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition flex items-center justify-center gap-1.5">
                             <x-core-ui::icon name="eye" class="w-4 h-4" />
                             <span>پیش‌نمایش زنده</span>
@@ -544,15 +586,15 @@
                 </div>
             @endforelse
         </div>
-    @endif
+    </div>
 
     {{-- ===================================================================== --}}
     {{-- TAB 4: FOOTERS --}}
     {{-- ===================================================================== --}}
-    @if($activeTab === 'footers')
+    <div x-show="activeTab === 'footers'" x-cloak>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             @forelse($footers as $item)
-                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
+                <div x-show="matchesFilter({{ $isFreeAsset($item) ? 'true' : 'false' }}, {{ !empty($item['is_granted']) ? 'true' : 'false' }})" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
@@ -568,7 +610,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog({{ json_encode($item) }})"
+                                <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -619,15 +661,15 @@
                 </div>
             @endforelse
         </div>
-    @endif
+    </div>
 
     {{-- ===================================================================== --}}
     {{-- TAB 5: SECTIONS --}}
     {{-- ===================================================================== --}}
-    @if($activeTab === 'sections')
+    <div x-show="activeTab === 'sections'" x-cloak>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             @forelse($sections as $item)
-                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
+                <div x-show="matchesFilter({{ $isFreeAsset($item) ? 'true' : 'false' }}, {{ !empty($item['is_granted']) ? 'true' : 'false' }})" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
@@ -643,7 +685,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog({{ json_encode($item) }})"
+                                <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -694,15 +736,15 @@
                 </div>
             @endforelse
         </div>
-    @endif
+    </div>
 
     {{-- ===================================================================== --}}
     {{-- TAB 6: MOTIONS --}}
     {{-- ===================================================================== --}}
-    @if($activeTab === 'motions')
+    <div x-show="activeTab === 'motions'" x-cloak>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             @forelse($motions as $item)
-                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
+                <div x-show="matchesFilter({{ $isFreeAsset($item) ? 'true' : 'false' }}, {{ !empty($item['is_granted']) ? 'true' : 'false' }})" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-200 transition">
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
@@ -716,7 +758,7 @@
                                 @else
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
                                 @endif
-                                <button type="button" @click="openChangelog({{ json_encode($item) }})"
+                                <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
                                         title="مشاهده تاریخچه نسخه‌ها و تغییرات">
                                     <span dir="ltr">v{{ $item['current_version'] ?? '1.0.0' }}</span>
@@ -770,19 +812,19 @@
                 </div>
             @endforelse
         </div>
-    @endif
+    </div>
 
     {{-- ===================================================================== --}}
     {{-- TAB 7: PAID TEMPLATES CATALOG (BAND 5) --}}
     {{-- ===================================================================== --}}
-    @if($activeTab === 'paid-templates')
+    <div x-show="activeTab === 'paid-templates'" x-cloak>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             @forelse($paidTemplates as $item)
                 @php
                     $effectivePrice = (int) ($item['effective_price'] ?? ($item['discount_price'] ?? ($item['price'] ?? 0)));
                     $isGranted = !empty($item['is_granted']);
                 @endphp
-                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col justify-between hover:border-purple-200 transition">
+                <div x-show="matchesFilter(false, {{ $isGranted ? 'true' : 'false' }})" class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col justify-between hover:border-purple-200 transition">
                     <div>
                         <div class="relative aspect-video bg-slate-100 overflow-hidden">
                             @if(!empty($item['preview_image']))
@@ -795,7 +837,7 @@
                             <span class="absolute top-2 right-2 text-[11px] px-2.5 py-0.5 rounded-full bg-white/95 text-gray-700 font-semibold shadow-xs">
                                 {{ $item['category_label'] ?? ($item['type_label'] ?? 'قالب پولی') }}
                             </span>
-                            <button type="button" @click="openPreview({{ json_encode($item) }})"
+                            <button type="button" @click="openPreview(@js($item))"
                                     class="absolute bottom-2 left-2 text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white font-medium transition cursor-pointer">
                                 مشاهده پیش‌نمایش
                             </button>
@@ -856,7 +898,7 @@
                 </div>
             @endforelse
         </div>
-    @endif
+    </div>
 
     {{-- Live Header Preview Modal (ADR-091) --}}
     <div x-show="showHeaderPreviewModal" x-cloak data-testid="header-preview-modal"

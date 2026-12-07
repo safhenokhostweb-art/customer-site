@@ -60,7 +60,12 @@ class HeaderStyleService
         $catalogStyle = $slug !== '' ? HeaderStyleCatalog::find($slug) : null;
         $itemStyleKey = is_array($catalogStyle) ? (string) $catalogStyle['key'] : null;
 
-        $blocks = is_array($item['blocks'] ?? null) ? $item['blocks'] : [];
+        $rawBlocks = $item['blocks'] ?? null;
+        if (is_string($rawBlocks) && trim($rawBlocks) !== '') {
+            $decodedBlocks = json_decode($rawBlocks, true);
+            $rawBlocks = is_array($decodedBlocks) ? $decodedBlocks : [];
+        }
+        $blocks = is_array($rawBlocks) ? $rawBlocks : [];
         if ($blocks === []) {
             $blocks = [[
                 'id' => 'marketplace-preview-header',
@@ -78,7 +83,12 @@ class HeaderStyleService
                 continue;
             }
 
-            $props = is_array($block['props'] ?? null) ? $block['props'] : [];
+            $rawProps = $block['props'] ?? null;
+            if (is_string($rawProps) && trim($rawProps) !== '') {
+                $decodedProps = json_decode($rawProps, true);
+                $rawProps = is_array($decodedProps) ? $decodedProps : [];
+            }
+            $props = is_array($rawProps) ? $rawProps : [];
             $styleKey = HeaderStyleCatalog::normalizeStyleKey($props);
             if ($styleKey === 'default' && $itemStyleKey !== null) {
                 $styleKey = $itemStyleKey;
