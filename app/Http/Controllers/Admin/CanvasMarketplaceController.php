@@ -30,7 +30,7 @@ class CanvasMarketplaceController extends Controller
         protected HeaderStyleService $headerStyles,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|\Illuminate\Http\Response
     {
         // Handle return from payment gateway
         if ($request->query('payment') === 'success') {
@@ -134,12 +134,19 @@ class CanvasMarketplaceController extends Controller
             unset($item);
         }
 
-        // Harmonize entitlement status across catalog
+        // Harmonize entitlement status & normalize item shape across catalog
         foreach (array_keys($emptyCatalog) as $group) {
             $catalog[$group] = array_values(array_filter($catalog[$group], static fn ($item): bool => is_array($item) && !empty($item['slug'])));
             foreach ($catalog[$group] as &$item) {
                 $kind = (string) ($item['kind'] ?? '');
                 $slug = (string) ($item['slug'] ?? '');
+                $item['kind'] = $kind;
+                $item['slug'] = $slug;
+                $item['title'] = (string) ($item['title'] ?? $slug);
+                $item['price'] = is_numeric($item['price'] ?? null) ? (int) $item['price'] : 0;
+                $item['discount_price'] = is_numeric($item['discount_price'] ?? null) ? (int) $item['discount_price'] : null;
+                $item['presets'] = is_array($item['presets'] ?? null) ? $item['presets'] : [];
+
                 $ref = $kind . ':' . $slug;
                 $tplRef = AssetRef::KIND_TEMPLATE . ':' . $slug;
                 // An asset is granted if platform reported it or site already holds local grant
@@ -160,7 +167,7 @@ class CanvasMarketplaceController extends Controller
             $hasUnseenChanges = false;
         }
 
-        return view('admin.canvas-marketplace.index', [
+        $viewData = [
             'catalog' => $catalog,
             'activeTab' => $activeTab,
             'typeFilter' => $typeFilter,
@@ -170,7 +177,24 @@ class CanvasMarketplaceController extends Controller
             'recentChanges' => $recentChanges,
             'latestChangeFingerprint' => $latestFingerprint,
             'hasUnseenChanges' => $hasUnseenChanges,
-        ]);
+        ];
+
+        try {
+            view('admin.canvas-marketplace.index', $viewData)->render();
+            return view('admin.canvas-marketplace.index', $viewData);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Canvas marketplace view render failed', [
+                'error' => $e->getMessage(),
+                'file' => $e->getFile() . ':' . $e->getLine(),
+            ]);
+
+            $fallbackHtml = '<div dir="rtl" style="font-family:Tahoma,sans-serif;max-width:680px;margin:2rem auto;padding:1.5rem;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;color:#991b1b;">'
+                . '<h2 style="margin:0 0 .5rem;font-size:1rem;">خطا در بارگذاری مارکت‌پلیس دارایی‌های Canvas</h2>'
+                . '<p style="margin:0;font-size:.875rem;line-height:1.7;">' . e($e->getMessage()) . '</p>'
+                . '</div>';
+
+            return response($fallbackHtml, 200)->header('Content-Type', 'text/html; charset=UTF-8');
+        }
     }
 
     public function markChangesSeen(Request $request): JsonResponse

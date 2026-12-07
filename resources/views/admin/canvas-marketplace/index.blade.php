@@ -344,7 +344,7 @@
                                 @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
-                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
+                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
                                 <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
@@ -430,7 +430,7 @@
                                 @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
-                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
+                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
                                 <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
@@ -518,7 +518,7 @@
                                 @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
-                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
+                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
                                 <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
@@ -608,7 +608,7 @@
                                 @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
-                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
+                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
                                 <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
@@ -683,7 +683,7 @@
                                 @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
-                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
+                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
                                 <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
@@ -756,7 +756,7 @@
                                 @if($isFreeAsset($item))
                                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">رایگان</span>
                                 @else
-                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format($item['price'] ?? 0) }} تومان</span>
+                                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-medium">{{ number_format((int) ($item['price'] ?? 0)) }} تومان</span>
                                 @endif
                                 <button type="button" @click="openChangelog(@js($item))"
                                         class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-mono font-bold transition cursor-pointer"
