@@ -469,14 +469,23 @@ class CanvasMarketplaceController extends Controller
         $data = $request->validate([
             'asset_kind' => 'required|string|in:header',
             'asset_key' => 'required|string|max:120',
+            'target' => 'nullable|string|in:both,top_header,mobile_bottom_bar',
         ]);
 
+        $target = (string) ($data['target'] ?? HeaderStyleCatalog::TARGET_BOTH);
+
         try {
-            $result = $this->headerStyles->apply((string) $data['asset_key'], auth()->id());
+            $result = $this->headerStyles->apply((string) $data['asset_key'], auth()->id(), $target);
+
+            $targetMessage = match ($target) {
+                HeaderStyleCatalog::TARGET_TOP_HEADER => 'پوسته با موفقیت روی منوی بالا اعمال شد.',
+                HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR => 'پوسته با موفقیت روی منوی پایین موبایل اعمال شد.',
+                default => 'پوسته با موفقیت روی هدر پایه (منوی بالا و پایین موبایل) اعمال شد.',
+            };
 
             return response()->json([
                 'success' => true,
-                'message' => 'پوسته با موفقیت روی هدر پایه اعمال شد.',
+                'message' => $targetMessage,
                 'redirect_url' => $result['editor_url'],
             ] + $result);
         } catch (AuthorizationException $e) {
@@ -509,12 +518,15 @@ class CanvasMarketplaceController extends Controller
     {
         $data = $request->validate([
             'style' => 'required|string|max:120',
+            'target' => 'nullable|string|in:both,top_header,mobile_bottom_bar',
         ]);
+
+        $target = (string) ($data['target'] ?? HeaderStyleCatalog::TARGET_BOTH);
 
         try {
             return response()->json([
                 'success' => true,
-            ] + $this->headerStyles->defaultsFor((string) $data['style']));
+            ] + $this->headerStyles->defaultsFor((string) $data['style'], $target));
         } catch (AuthorizationException $e) {
             return response()->json([
                 'success' => false,

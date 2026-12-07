@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use SaaSPlatform\ThemeRuntime\Header\HeaderStyleCatalog;
+use SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -116,8 +117,9 @@ class HeaderStyleService
      *
      * @return array<string, mixed>
      */
-    public function apply(string $keyOrSlug, ?int $actorId = null): array
+    public function apply(string $keyOrSlug, ?int $actorId = null, string $target = HeaderStyleCatalog::TARGET_BOTH): array
     {
+        $target = HeaderStyleCatalog::normalizeTarget($target);
         $style = HeaderStyleCatalog::find($keyOrSlug);
         if ($style === null || ! HeaderStyleCatalog::isSelectable((string) $style['key'])) {
             throw ValidationException::withMessages([
@@ -147,8 +149,8 @@ class HeaderStyleService
 
         $navIndex = $this->navHeaderIndex($blocks);
         $presetProps = $this->presetNavProps($item);
-        $defaults = HeaderStyleCatalog::defaultProps($styleKey);
-        $presetPatch = HeaderStyleCatalog::filterPatch($presetProps, $styleKey);
+        $defaults = HeaderStyleCatalog::defaultPropsForTarget($styleKey, $target);
+        $presetPatch = HeaderStyleCatalog::filterPatchForTarget($presetProps, $styleKey, $target);
 
         if ($navIndex === null) {
             $props = HeaderStyleCatalog::fullDefaultProps($styleKey);
@@ -168,37 +170,61 @@ class HeaderStyleService
         // overrides its own allow-listed visual/feature keys. Content keys are
         // excluded from both paths and remain exactly what the customer wrote.
         foreach ($defaults as $propKey => $value) {
-            if (! HeaderStyleCatalog::isPatchKeyAllowed((string) $propKey, $styleKey)) {
+            $propKeyStr = (string) $propKey;
+            if (! HeaderStyleCatalog::isPatchKeyAllowed($propKeyStr, $styleKey) || ! HeaderStyleCatalog::keyMatchesTarget($propKeyStr, $target)) {
                 continue;
             }
-            if (! array_key_exists($propKey, $props) || $props[$propKey] === null) {
-                $props[$propKey] = $value;
+            if (! array_key_exists($propKeyStr, $props) || $props[$propKeyStr] === null) {
+                $props[$propKeyStr] = $value;
             }
         }
         foreach ($presetPatch as $propKey => $value) {
-            if (! HeaderStyleCatalog::isPatchKeyAllowed((string) $propKey, $styleKey)) {
+            $propKeyStr = (string) $propKey;
+            if (! HeaderStyleCatalog::isPatchKeyAllowed($propKeyStr, $styleKey) || ! HeaderStyleCatalog::keyMatchesTarget($propKeyStr, $target)) {
                 continue;
             }
-            $props[$propKey] = $value;
+            $props[$propKeyStr] = $value;
         }
 
-        $props['header_skin'] = $styleKey;
-        $props['_preset_slug'] = $styleKey === 'default'
-            ? 'header-default'
-            : (string) $style['asset_slug'];
-        if (! empty($item['current_version'])) {
-            $props['asset_version'] = (string) $item['current_version'];
+        if ($target !== HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR) {
+            $props['header_skin'] = $styleKey;
+            $props['_preset_slug'] = $styleKey === 'default'
+                ? 'header-default'
+                : (string) $style['asset_slug'];
+            if (! empty($item['current_version'])) {
+                $props['asset_version'] = (string) $item['current_version'];
+            }
+        }
+
+        if ($target === HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR) {
+            $hasMbbPatch = false;
+            foreach (array_keys($presetPatch) as $pk) {
+                if (HeaderStyleCatalog::isMobileBottomBarKey((string) $pk) && $pk !== 'mobile_bottom_bar_enable') {
+                    $hasMbbPatch = true;
+                    break;
+                }
+            }
+            if (! $hasMbbPatch) {
+                foreach (HeaderStyleCatalog::baseStylePropsForTarget(HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR) as $mbbKey => $mbbVal) {
+                    $props[$mbbKey] = $mbbVal;
+                }
+            }
+            $props['mobile_bottom_bar_enable'] = true;
+            if (empty($props['mobile_bottom_bar_items']) || ! is_array($props['mobile_bottom_bar_items'])) {
+                $props['mobile_bottom_bar_items'] = SharedHeaderSchema::defaultMobileBottomBarItems();
+            }
         }
 
         $blocks[$navIndex]['props'] = $props;
         $themeData = $this->writeHeaderBlocks($themeData, $blocks, $variantIndex);
 
-        DB::transaction(function () use ($beforeThemeData, $themeData, $beforeBlocks, $blocks, $style, $styleKey, $actorId) {
+        DB::transaction(function () use ($beforeThemeData, $themeData, $beforeBlocks, $blocks, $style, $styleKey, $target, $actorId) {
             $this->revisions->recordDraftSnapshot($beforeThemeData, [
                 'metadata' => [
                     'reason' => 'header_style_apply',
                     'asset_key' => (string) $style['asset_slug'],
                     'style_key' => $styleKey,
+                    'target' => $target,
                 ],
             ]);
 
@@ -217,6 +243,7 @@ class HeaderStyleService
 
         return [
             'style' => $styleKey,
+            'target' => $target,
             'asset_slug' => (string) $style['asset_slug'],
             'title' => (string) $style['title'],
             'block' => $blocks[$navIndex],
@@ -230,10 +257,11 @@ class HeaderStyleService
      * Defaults for the editor's live skin switch. Skin entries fill only
      * missing props; style packs overwrite their own visual slice.
      *
-     * @return array{style: string, mode: string, defaults: array<string, mixed>}
+     * @return array{style: string, target: string, asset_slug: string, mode: string, defaults: array<string, mixed>}
      */
-    public function defaultsFor(string $keyOrSlug): array
+    public function defaultsFor(string $keyOrSlug, string $target = HeaderStyleCatalog::TARGET_BOTH): array
     {
+        $target = HeaderStyleCatalog::normalizeTarget($target);
         $style = HeaderStyleCatalog::find($keyOrSlug);
         if ($style === null || ! HeaderStyleCatalog::isSelectable((string) $style['key'])) {
             throw ValidationException::withMessages([
@@ -246,7 +274,7 @@ class HeaderStyleService
             throw new AuthorizationException('این پوسته برای سایت شما فعال نیست.');
         }
 
-        $defaults = HeaderStyleCatalog::defaultProps($styleKey);
+        $defaults = HeaderStyleCatalog::defaultPropsForTarget($styleKey, $target);
         $mode = HeaderStyleCatalog::isStylePack($styleKey) ? 'overwrite' : 'fill';
 
         if (HeaderStyleCatalog::isStylePack($styleKey)) {
@@ -254,13 +282,21 @@ class HeaderStyleService
             if ($item !== null) {
                 $defaults = array_merge(
                     $defaults,
-                    HeaderStyleCatalog::filterPatch($this->presetNavProps($item), $styleKey)
+                    HeaderStyleCatalog::filterPatchForTarget($this->presetNavProps($item), $styleKey, $target)
                 );
             }
         }
 
+        if ($target === HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR) {
+            $mbbBase = HeaderStyleCatalog::baseStylePropsForTarget(HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR);
+            $defaults = array_merge($mbbBase, $defaults);
+            $defaults['mobile_bottom_bar_enable'] = true;
+            $mode = 'overwrite';
+        }
+
         return [
             'style' => $styleKey,
+            'target' => $target,
             'asset_slug' => (string) $style['asset_slug'],
             'mode' => $mode,
             'defaults' => $defaults,

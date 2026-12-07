@@ -253,4 +253,54 @@ class HeaderStyleMarketplaceTest extends TestCase
         $this->assertArrayHasKey('backdrop_blur', $response->json('defaults'));
         $this->assertArrayNotHasKey('logo_text', $response->json('defaults'));
     }
+
+    public function test_apply_header_style_can_target_top_header_or_mobile_bottom_bar_independently(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->seedDraftHeader();
+
+        // Seed an existing custom MBB on the draft header
+        $draftData = json_decode((string) Setting::get('active_canvas_theme_data'), true);
+        $draftData['header_variants'][0]['blocks'][0]['props']['mobile_bottom_bar_enable'] = true;
+        $draftData['header_variants'][0]['blocks'][0]['props']['mobile_bottom_bar_bg'] = '#123456';
+        $draftData['header_variants'][0]['blocks'][0]['props']['mobile_bottom_bar_items'] = [
+            ['label' => 'خانه مشتری', 'url' => '/', 'icon' => 'home'],
+        ];
+        Setting::set('canvas_draft_data', json_encode($draftData, JSON_UNESCAPED_UNICODE), 'theme');
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('canvasMarketplaceAssets')->twice()->andReturn($this->glassCatalog());
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(
+            SiteAssetEntitlements::make(null, [], [HeaderSkinPolicy::GLASS_GRANT])
+        );
+
+        // 1) Apply only to top_header -> MBB stays intact
+        $topResponse = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-header-style'), [
+            'asset_kind' => AssetRef::KIND_HEADER,
+            'asset_key' => 'header-glass-nimbus',
+            'target' => 'top_header',
+        ]);
+        $topResponse->assertOk()->assertJsonPath('target', 'top_header');
+        $afterTop = json_decode((string) Setting::get('canvas_draft_data'), true);
+        $topProps = $afterTop['header_variants'][0]['blocks'][0]['props'];
+        $this->assertSame('glass_nimbus', $topProps['header_skin']);
+        $this->assertSame('#123456', $topProps['mobile_bottom_bar_bg']);
+        $this->assertSame('خانه مشتری', $topProps['mobile_bottom_bar_items'][0]['label']);
+
+        // 2) Apply only to mobile_bottom_bar -> preset has no MBB style, so MBB falls back to Base Style while top_header stays glass_nimbus
+        $mbbResponse = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-header-style'), [
+            'asset_kind' => AssetRef::KIND_HEADER,
+            'asset_key' => 'header-glass-nimbus',
+            'target' => 'mobile_bottom_bar',
+        ]);
+        $mbbResponse->assertOk()->assertJsonPath('target', 'mobile_bottom_bar');
+        $afterMbb = json_decode((string) Setting::get('canvas_draft_data'), true);
+        $mbbProps = $afterMbb['header_variants'][0]['blocks'][0]['props'];
+        $this->assertSame('glass_nimbus', $mbbProps['header_skin']);
+        $this->assertSame('', $mbbProps['mobile_bottom_bar_bg']);
+        $this->assertSame(56, $mbbProps['mobile_bottom_bar_height']);
+        $this->assertSame('خانه مشتری', $mbbProps['mobile_bottom_bar_items'][0]['label']);
+    }
 }

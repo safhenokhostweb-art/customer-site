@@ -107,6 +107,7 @@ window.canvasMarketplacePage = function () {
         headerPreviewTheme: 'light',
         headerPreviewUrl: '',
         headerApplyError: '',
+        headerApplyTarget: 'both',
         headerPreviewBase: cfg.headerPreviewBase || '',
         openChangelog(item) {
             this.selectedChangelog = item;
@@ -160,7 +161,11 @@ window.canvasMarketplacePage = function () {
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': token
                     },
-                    body: JSON.stringify({ asset_kind: 'header', asset_key: this.headerPreview.slug })
+                    body: JSON.stringify({
+                        asset_kind: 'header',
+                        asset_key: this.headerPreview.slug,
+                        target: this.headerApplyTarget || 'both'
+                    })
                 });
                 const data = await response.json();
                 if (response.ok && data.success) {
@@ -999,10 +1004,18 @@ window.canvasMarketplacePage = function () {
                 </p>
                 <div class="flex items-center gap-2">
                     <template x-if="headerPreview?.is_granted">
-                        <button type="button" @click="applyHeaderPreview()"
-                                class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition">
-                            اعمال روی هدر پایه
-                        </button>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select x-model="headerApplyTarget" aria-label="بخش هدف اعمال استایل"
+                                    class="px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs text-gray-700 font-medium">
+                                <option value="both">اعمال روی هر دو (منوی بالا + پایین موبایل)</option>
+                                <option value="top_header">اعمال فقط روی منوی بالا</option>
+                                <option value="mobile_bottom_bar">اعمال فقط روی منوی پایین موبایل</option>
+                            </select>
+                            <button type="button" @click="applyHeaderPreview()"
+                                    class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition">
+                                اعمال روی هدر پایه
+                            </button>
+                        </div>
                     </template>
                     <template x-if="!headerPreview?.is_granted && headerPreview?.access_type === 'free' && Number(headerPreview?.discount_price ?? headerPreview?.price ?? 0) <= 0">
                         <form method="POST" action="{{ route('admin.canvas-marketplace.claim') }}">

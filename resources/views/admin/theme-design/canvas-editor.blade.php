@@ -1278,6 +1278,31 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                         </div>
                     </div>
 
+                    <div x-show="selectedBlock?.type === 'nav_header' && selectedTab === 'style'" x-cloak
+                        class="mx-4 mt-3 p-3 rounded-xl border border-indigo-100 bg-indigo-50/60 space-y-2"
+                        data-testid="tb-independent-header-style-bar">
+                        <div class="text-[11px] font-bold text-indigo-800">اعمال مستقل استایل روی منوی بالا یا منوی پایین موبایل</div>
+                        <select x-model="independentHeaderStyleKey"
+                            class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-slate-700"
+                            aria-label="انتخاب استایل هدر برای اعمال مستقل">
+                            <template x-for="(label, key) in (selectedSchema?.header_skin?.options || { default: 'هدر پایه حرفه‌ای' })" :key="key">
+                                <option :value="key" x-text="label"></option>
+                            </template>
+                        </select>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button type="button"
+                                @click="applyHeaderSkinDefaults(independentHeaderStyleKey || selectedBlock?.props?.header_skin || 'default', selectedBlock, 'top_header')"
+                                class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold transition">
+                                اعمال روی منوی بالا
+                            </button>
+                            <button type="button"
+                                @click="applyHeaderSkinDefaults(independentHeaderStyleKey || selectedBlock?.props?.header_skin || 'default', selectedBlock, 'mobile_bottom_bar')"
+                                class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition">
+                                اعمال روی پایین موبایل
+                            </button>
+                        </div>
+                    </div>
+
                     {{-- Content (Props) Form --}}
                     {{-- ADR-082 (saas-platform): this loop renders the active tab's
                          own schema fields (CanvasControls.visibleFields: panel,
@@ -2802,6 +2827,7 @@ function canvasEditor() {
         },
 
         openInspectorGroups: {},
+        independentHeaderStyleKey: 'default',
         isInspectorGroupOpen(groupName) {
             if (!groupName) return true;
             return this.openInspectorGroups[groupName] === true;
@@ -2954,15 +2980,17 @@ function canvasEditor() {
             // is grant-checked; a stale/unavailable style leaves the block as
             // it was.
             if (key === 'header_skin' && this.selectedBlock?.type === 'nav_header') {
-                this.applyHeaderSkinDefaults(value, this.selectedBlock);
+                this.independentHeaderStyleKey = value || 'default';
+                this.applyHeaderSkinDefaults(value, this.selectedBlock, 'both');
             }
 
             this.schedulePropUpdate();
         },
 
-        async applyHeaderSkinDefaults(styleKey, block) {
+        async applyHeaderSkinDefaults(styleKey, block, targetZone = 'both') {
             if (!styleKey || !block) return;
             var blockId = block.id;
+            var resolvedTarget = ['both', 'top_header', 'mobile_bottom_bar'].includes(targetZone) ? targetZone : 'both';
             var token = document.querySelector('meta[name="csrf-token"]')?.content || @json(csrf_token());
             try {
                 var response = await fetch(@json(route('admin.canvas-marketplace.header-style-defaults')), {
@@ -2972,7 +3000,7 @@ function canvasEditor() {
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': token
                     },
-                    body: JSON.stringify({ style: styleKey })
+                    body: JSON.stringify({ style: styleKey, target: resolvedTarget })
                 });
                 if (!response.ok) return;
                 var data = await response.json();
@@ -2995,12 +3023,23 @@ function canvasEditor() {
                 Object.keys(data.defaults).forEach(function (propKey) {
                     if (contentKeys[propKey]) return;
                     if (propKey.indexOf('nav_menus_') === 0 || propKey.indexOf('mega_menu_items_') === 0) return;
+                    var isMbbKey = propKey.indexOf('mobile_bottom_bar_') === 0;
+                    if (resolvedTarget === 'top_header' && isMbbKey) return;
+                    if (resolvedTarget === 'mobile_bottom_bar' && !isMbbKey) return;
                     if (overwrite || target.props[propKey] === undefined || target.props[propKey] === null || target.props[propKey] === '') {
                         target.props[propKey] = data.defaults[propKey];
                     }
                 });
-                target.props.header_skin = styleKey;
-                if (data.asset_slug) target.props._preset_slug = data.asset_slug;
+                if (resolvedTarget !== 'mobile_bottom_bar') {
+                    target.props.header_skin = styleKey;
+                    if (data.asset_slug) target.props._preset_slug = data.asset_slug;
+                }
+                if (resolvedTarget === 'mobile_bottom_bar') {
+                    target.props.mobile_bottom_bar_enable = true;
+                    if (!Array.isArray(target.props.mobile_bottom_bar_items) || target.props.mobile_bottom_bar_items.length === 0) {
+                        target.props.mobile_bottom_bar_items = @json(\SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema::defaultMobileBottomBarItems());
+                    }
+                }
                 this.schedulePropUpdate();
             } catch (e) {
                 // A failed defaults fetch must never destroy the current header.
