@@ -45,6 +45,7 @@ class CanvasEightFixesContractTest extends TestCase
         $this->assertIsString($sync);
 
         $this->assertStringContainsString('openChanges: false', $view);
+        $this->assertStringContainsString('x-data="canvasMarketplacePage()"', $view);
         $this->assertStringContainsString('hasUnseenChanges', $view);
         $this->assertStringContainsString('markChangesSeen()', $view);
         $this->assertStringContainsString('setTab(', $view);

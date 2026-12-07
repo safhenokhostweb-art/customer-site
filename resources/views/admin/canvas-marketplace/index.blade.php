@@ -30,133 +30,152 @@
 @endphp
 
 @section('content')
-<div class="space-y-6" dir="rtl" x-data="{
-    activeTab: '{{ $activeTab ?? 'buttons' }}',
-    filterType: '{{ $typeFilter ?? 'all' }}',
-    filterStatus: '{{ $statusFilter ?? 'all' }}',
-    setTab(tab) {
-        this.activeTab = tab;
-        this.syncQuery();
-    },
-    setFilterType(type) {
-        this.filterType = type;
-        this.syncQuery();
-    },
-    setFilterStatus(status) {
-        this.filterStatus = status;
-        this.syncQuery();
-    },
-    matchesFilter(isFree, isGranted) {
-        if (this.filterType === 'free' && !isFree) return false;
-        if (this.filterType === 'paid' && isFree) return false;
-        if (this.filterStatus === 'owned' && !isGranted) return false;
-        if (this.filterStatus === 'unowned' && isGranted) return false;
-        return true;
-    },
-    syncQuery() {
-        try {
-            const url = new URL(window.location.href);
-            url.searchParams.set('tab', this.activeTab);
-            url.searchParams.set('type', this.filterType);
-            url.searchParams.set('status', this.filterStatus);
-            window.history.replaceState({}, '', url.toString());
-        } catch (_) {}
-    },
-    showChangelogModal: false,
-    selectedChangelog: null,
-    showAllChangesModal: false,
-    openChanges: false,
-    hasUnseenChanges: @json($hasUnseenChanges ?? false),
-    latestChangeFingerprint: @json($latestChangeFingerprint ?? ''),
-    async markChangesSeen() {
-        if (!this.hasUnseenChanges) return;
-        this.hasUnseenChanges = false;
-        try {
-            await fetch('{{ route('admin.canvas-marketplace.changes-seen') }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({ fingerprint: this.latestChangeFingerprint })
+<script>
+window.__canvasMarketplaceConfig = {!! json_encode([
+    'activeTab' => $activeTab,
+    'filterType' => $typeFilter,
+    'filterStatus' => $statusFilter,
+    'hasUnseenChanges' => $hasUnseenChanges,
+    'latestChangeFingerprint' => $latestChangeFingerprint,
+    'changesSeenUrl' => route('admin.canvas-marketplace.changes-seen'),
+    'headerPreviewBase' => route('admin.canvas-marketplace.preview'),
+    'applyHeaderStyleUrl' => route('admin.canvas-marketplace.apply-header-style'),
+    'canvasHeaderEditUrl' => route('admin.theme-design.canvas-edit', ['page' => '__header__']),
+    'csrfToken' => csrf_token(),
+], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
+
+window.canvasMarketplacePage = function () {
+    const cfg = window.__canvasMarketplaceConfig || {};
+    return {
+        activeTab: cfg.activeTab || 'buttons',
+        filterType: cfg.filterType || 'all',
+        filterStatus: cfg.filterStatus || 'all',
+        setTab(tab) {
+            this.activeTab = tab;
+            this.syncQuery();
+        },
+        setFilterType(type) {
+            this.filterType = type;
+            this.syncQuery();
+        },
+        setFilterStatus(status) {
+            this.filterStatus = status;
+            this.syncQuery();
+        },
+        matchesFilter(isFree, isGranted) {
+            if (this.filterType === 'free' && !isFree) return false;
+            if (this.filterType === 'paid' && isFree) return false;
+            if (this.filterStatus === 'owned' && !isGranted) return false;
+            if (this.filterStatus === 'unowned' && isGranted) return false;
+            return true;
+        },
+        syncQuery() {
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('tab', this.activeTab);
+                url.searchParams.set('type', this.filterType);
+                url.searchParams.set('status', this.filterStatus);
+                window.history.replaceState({}, '', url.toString());
+            } catch (_) {}
+        },
+        showChangelogModal: false,
+        selectedChangelog: null,
+        showAllChangesModal: false,
+        openChanges: false,
+        hasUnseenChanges: Boolean(cfg.hasUnseenChanges),
+        latestChangeFingerprint: cfg.latestChangeFingerprint || '',
+        async markChangesSeen() {
+            if (!this.hasUnseenChanges) return;
+            this.hasUnseenChanges = false;
+            try {
+                await fetch(cfg.changesSeenUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': cfg.csrfToken,
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({ fingerprint: this.latestChangeFingerprint })
+                });
+            } catch (_) {}
+        },
+        showPreviewModal: false,
+        selectedPreview: null,
+        showHeaderPreviewModal: false,
+        headerPreview: null,
+        headerPreviewDevice: 'desktop',
+        headerPreviewTheme: 'light',
+        headerPreviewUrl: '',
+        headerApplyError: '',
+        headerPreviewBase: cfg.headerPreviewBase || '',
+        openChangelog(item) {
+            this.selectedChangelog = item;
+            this.showChangelogModal = true;
+        },
+        openPreview(item) {
+            this.selectedPreview = item;
+            this.showPreviewModal = true;
+        },
+        openHeaderPreview(item) {
+            this.headerPreview = item;
+            this.headerPreviewDevice = 'desktop';
+            this.headerPreviewTheme = 'light';
+            this.headerApplyError = '';
+            this.refreshHeaderPreview();
+            this.showHeaderPreviewModal = true;
+        },
+        refreshHeaderPreview() {
+            if (!this.headerPreview?.slug) return;
+            const params = new URLSearchParams({
+                kind: 'header',
+                slug: this.headerPreview.slug,
+                device: this.headerPreviewDevice,
+                theme: this.headerPreviewTheme
             });
-        } catch (_) {}
-    },
-    showPreviewModal: false,
-    selectedPreview: null,
-    showHeaderPreviewModal: false,
-    headerPreview: null,
-    headerPreviewDevice: 'desktop',
-    headerPreviewTheme: 'light',
-    headerPreviewUrl: '',
-    headerApplyError: '',
-    headerPreviewBase: '{{ route('admin.canvas-marketplace.preview') }}',
-    openChangelog(item) {
-        this.selectedChangelog = item;
-        this.showChangelogModal = true;
-    },
-    openPreview(item) {
-        this.selectedPreview = item;
-        this.showPreviewModal = true;
-    },
-    openHeaderPreview(item) {
-        this.headerPreview = item;
-        this.headerPreviewDevice = 'desktop';
-        this.headerPreviewTheme = 'light';
-        this.headerApplyError = '';
-        this.refreshHeaderPreview();
-        this.showHeaderPreviewModal = true;
-    },
-    refreshHeaderPreview() {
-        if (!this.headerPreview?.slug) return;
-        var params = new URLSearchParams({
-            kind: 'header',
-            slug: this.headerPreview.slug,
-            device: this.headerPreviewDevice,
-            theme: this.headerPreviewTheme
-        });
-        this.headerPreviewUrl = this.headerPreviewBase + '?' + params.toString();
-    },
-    setHeaderPreviewDevice(device) {
-        this.headerPreviewDevice = device;
-        this.refreshHeaderPreview();
-    },
-    setHeaderPreviewTheme(theme) {
-        this.headerPreviewTheme = theme;
-        this.refreshHeaderPreview();
-    },
-    scrollHeaderPreview() {
-        var frame = document.getElementById('header-preview-frame');
-        if (!frame || !frame.contentWindow) return;
-        var win = frame.contentWindow;
-        win.scrollTo({ top: Math.max(win.innerHeight * 1.15, 640), behavior: 'smooth' });
-    },
-    async applyHeaderPreview() {
-        if (!this.headerPreview?.slug) return;
-        this.headerApplyError = '';
-        var token = document.querySelector('meta[name=csrf-token]')?.content || '{{ csrf_token() }}';
-        try {
-            var response = await fetch('{{ route('admin.canvas-marketplace.apply-header-style') }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': token
-                },
-                body: JSON.stringify({ asset_kind: 'header', asset_key: this.headerPreview.slug })
-            });
-            var data = await response.json();
-            if (response.ok && data.success) {
-                window.location = data.redirect_url || '{{ route('admin.theme-design.canvas-edit', ['page' => '__header__']) }}';
-                return;
+            this.headerPreviewUrl = this.headerPreviewBase + '?' + params.toString();
+        },
+        setHeaderPreviewDevice(device) {
+            this.headerPreviewDevice = device;
+            this.refreshHeaderPreview();
+        },
+        setHeaderPreviewTheme(theme) {
+            this.headerPreviewTheme = theme;
+            this.refreshHeaderPreview();
+        },
+        scrollHeaderPreview() {
+            const frame = document.getElementById('header-preview-frame');
+            if (!frame || !frame.contentWindow) return;
+            const win = frame.contentWindow;
+            win.scrollTo({ top: Math.max(win.innerHeight * 1.15, 640), behavior: 'smooth' });
+        },
+        async applyHeaderPreview() {
+            if (!this.headerPreview?.slug) return;
+            this.headerApplyError = '';
+            const token = document.querySelector('meta[name=csrf-token]')?.content || cfg.csrfToken;
+            try {
+                const response = await fetch(cfg.applyHeaderStyleUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': token
+                    },
+                    body: JSON.stringify({ asset_kind: 'header', asset_key: this.headerPreview.slug })
+                });
+                const data = await response.json();
+                if (response.ok && data.success) {
+                    window.location = data.redirect_url || cfg.canvasHeaderEditUrl;
+                    return;
+                }
+                this.headerApplyError = data.message || 'اعمال پوسته انجام نشد.';
+            } catch (e) {
+                this.headerApplyError = 'ارتباط با سرور برقرار نشد.';
             }
-            this.headerApplyError = data.message || 'اعمال پوسته انجام نشد.';
-        } catch (e) {
-            this.headerApplyError = 'ارتباط با سرور برقرار نشد.';
         }
-    }
-}">
+    };
+};
+</script>
+<div class="space-y-6" dir="rtl" x-data="canvasMarketplacePage()">
 
     {{-- Top Header --}}
     <div class="flex items-center justify-between flex-wrap gap-4">
