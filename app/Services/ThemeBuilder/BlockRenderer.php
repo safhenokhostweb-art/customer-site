@@ -383,6 +383,10 @@ class BlockRenderer extends \SaaSPlatform\ThemeRuntime\BlockRenderer
         if ($type === 'accordion') {
             return !empty($props['items']) ? $this->renderAccordion($props['items']) : '';
         }
+
+        if ($this->isCustomFullFidelity($props)) {
+            return $this->renderCustomFullFidelity($type, $props, $id);
+        }
         // Builder integrity fix (2026-09-12): a `slider` slide is plain
         // {image,title,subtitle,link} data, not a self-describing block —
         // treating it as one here fed each slide through schema validation
