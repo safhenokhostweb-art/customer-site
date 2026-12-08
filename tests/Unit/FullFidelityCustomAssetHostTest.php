@@ -29,9 +29,11 @@ class FullFidelityCustomAssetHostTest extends TestCase
         $html = $renderer->renderBlock($block);
 
         $this->assertStringContainsString('data-tb-custom-asset="1"', $html);
+        $this->assertStringContainsString('data-tb-base-id="base:header"', $html);
+        $this->assertStringContainsString('tb-custom-hdr-burger', $html);
         $this->assertStringContainsString('class="mm-12__shell"', $html);
         $this->assertStringContainsString('border-radius: 20px;', $html);
         $this->assertStringContainsString('window.__tbRunCustomAsset', $html);
-        $this->assertStringNotContainsString('<header class="tb-nav-header', $html);
+        $this->assertStringNotContainsString('tb-nav-header-auth', $html);
     }
 }
