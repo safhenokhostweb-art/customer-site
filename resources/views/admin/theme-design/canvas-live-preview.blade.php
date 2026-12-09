@@ -1,4 +1,4 @@
-
+﻿
 @push('head')
 {{-- No <title> here. layouts/canvas-theme.blade.php renders its own
      <title> at line 73 AND renders @stack('head') at line 166, inside the
@@ -255,6 +255,27 @@ body.tb-drag-active .tb-drop-zone {
     }, true);
 
     /* Block click & double-click → select */
+    function inspectorFocusPayloadFromEvent(e) {
+        if (!e || !e.target || typeof e.target.closest !== 'function') return {};
+        var targetEl = e.target.closest('[data-tb-target-content], [data-tb-inspector-target], [data-tb-target-style], [data-tb-target-advanced], [data-tb-focus-section], [data-inspector-section]');
+        if (!targetEl) return {};
+
+        var targetContent = targetEl.getAttribute('data-tb-target-content') ||
+            targetEl.getAttribute('data-tb-inspector-target') ||
+            targetEl.getAttribute('data-tb-focus-section') ||
+            targetEl.getAttribute('data-inspector-section') ||
+            '';
+
+        var targetStyle = targetEl.getAttribute('data-tb-target-style') || '';
+        var targetAdvanced = targetEl.getAttribute('data-tb-target-advanced') || '';
+
+        return {
+            targetContent: targetContent,
+            targetStyle: targetStyle,
+            targetAdvanced: targetAdvanced,
+            inspectorTarget: targetContent || targetStyle || targetAdvanced || ''
+        };
+    }
     function handleBlockSelect(e) {
         // Item 7: Exclude theme toggle button from selecting block & execute full-page toggle directly
         var themeToggleEl = e.target.closest('.tb-theme-toggle, [data-tb-action="toggle-theme"], #tb-theme-toggle');
@@ -295,7 +316,8 @@ body.tb-drag-active .tb-drop-zone {
             }
             if (blockId) {
                 selectBlock(blockId);
-                notifyParent({
+                var focusPayload = inspectorFocusPayloadFromEvent(e);
+                notifyParent(Object.assign({
                     action: 'blockSelected',
                     blockId: state.selectedBlockId || blockId,
                     logicalGroup: logicalGroup,
@@ -938,3 +960,4 @@ body.tb-drag-active .tb-drop-zone {
      $seoMeta and @include shares this scope. --}}
 @php($seoMeta = ['robots' => 'noindex, nofollow'])
 @include('layouts.canvas-theme')
+
