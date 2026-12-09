@@ -2352,6 +2352,12 @@ class ThemeDesignController extends Controller
                 }
             }
 
+            // Normalize header blocks to canonical SharedHeaderSchema structure
+            // This ensures granted presets integrate properly with base:header
+            if ($remoteKind === 'header') {
+                $rawBlocks = \SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema::normalizePresetBlocks($rawBlocks);
+            }
+
             // Ensure the preset slug is propagated to the nav_header block for grant checking
             if ($remoteKind === 'header') {
                 foreach ($rawBlocks as &$block) {
