@@ -2340,9 +2340,13 @@ class ThemeDesignController extends Controller
 
             if (empty($rawBlocks)) {
                 if ($remoteKind === 'header') {
-                    $rawBlocks = [['id' => 'hdr_' . uniqid(), 'type' => 'nav_menu', 'props' => ['title' => $matched['title']]]];
+                    $rawBlocks = [[
+                        'id' => 'hdr_' . uniqid(),
+                        'type' => 'nav_header',
+                        'props' => \SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema::defaultProps('nav_header'),
+                    ]];
                 } elseif ($remoteKind === 'footer') {
-                    $rawBlocks = [['id' => 'ftr_' . uniqid(), 'type' => 'text', 'props' => ['content' => $matched['title']]]];
+                    $rawBlocks = [['id' => 'ftr_' . uniqid(), 'type' => 'nav_footer', 'props' => \SaaSPlatform\ThemeRuntime\BlockRegistry::defaultProps('nav_footer')]];
                 } else {
                     $rawBlocks = [['id' => 'sec_' . uniqid(), 'type' => 'section', 'props' => [], 'children' => []]];
                 }

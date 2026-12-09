@@ -2551,6 +2551,8 @@ const INITIAL_PAGES = @json($pages);
 const GLOBAL_STYLES = @json($globalStyles);
 const GRANTED_BUTTON_PACKS = @json($grantedButtonPacks ?? []);
 const GRANTED_ICON_PACKS = @json($grantedIconPacks ?? []);
+const GRANTED_HEADERS = @json($grantedHeaders ?? []);
+const GRANTED_FOOTERS = @json($grantedFooters ?? []);
 if (window.CanvasIcons && Array.isArray(GRANTED_ICON_PACKS)) {
     window.CanvasIcons.loadCustomPacks(GRANTED_ICON_PACKS);
 }
@@ -2799,7 +2801,23 @@ function canvasEditor() {
             // A `blocks` field is the container's child list, authored in
             // the children panel — it has no content-tab control.
             const schema = BLOCK_SCHEMAS[this.selectedBlock.type]?.schema ?? {};
-            return Object.fromEntries(Object.entries(schema).filter(([, def]) => def?.type !== 'blocks' && !def?.hidden));
+            let filtered = Object.fromEntries(Object.entries(schema).filter(([, def]) => def?.type !== 'blocks' && !def?.hidden));
+            
+            // Merge granted header presets into header_skin options for nav_header
+            if (this.selectedBlock.type === 'nav_header' && filtered.header_skin && Array.isArray(GRANTED_HEADERS)) {
+                const grantedOptions = {};
+                for (const h of GRANTED_HEADERS) {
+                    const key = 'preset:' + h.slug;
+                    grantedOptions[key] = h.title + ' (پیش‌تنظیم پلتفرم)';
+                }
+                // Merge with existing options (baseOptions + optionGrants)
+                filtered.header_skin.options = {
+                    ...(filtered.header_skin.options || {}),
+                    ...grantedOptions
+                };
+            }
+            
+            return filtered;
         },
         // header_order — the element order as a stable, complete list: the
         // stored order first (unknown keys preserved), then every known header
@@ -2990,6 +3008,17 @@ function canvasEditor() {
 
         async applyHeaderSkinDefaults(styleKey, block, targetZone = 'both') {
             if (!styleKey || !block) return;
+            
+            // Handle granted header presets (preset:slug)
+            if (styleKey.startsWith('preset:') && Array.isArray(GRANTED_HEADERS)) {
+                const presetSlug = styleKey.substring('preset:'.length);
+                const preset = GRANTED_HEADERS.find(h => h.slug === presetSlug);
+                if (preset && preset.blocks) {
+                    this.applyPresetBlocks(preset, block, targetZone);
+                    return;
+                }
+            }
+            
             var blockId = block.id;
             var resolvedTarget = ['both', 'top_header', 'mobile_bottom_bar'].includes(targetZone) ? targetZone : 'both';
             var token = document.querySelector('meta[name="csrf-token"]')?.content || @json(csrf_token());
@@ -3044,6 +3073,48 @@ function canvasEditor() {
                 this.schedulePropUpdate();
             } catch (e) {
                 // A failed defaults fetch must never destroy the current header.
+            }
+        },
+
+        applyPresetBlocks(preset, block, targetZone = 'both') {
+            if (!preset.blocks || !Array.isArray(preset.blocks)) return;
+            
+            var blockId = block.id;
+            var target = this.blocks.find(b => b.id === blockId) || this.selectedBlock;
+            if (!target || target.id !== blockId) return;
+            
+            // The preset blocks should contain a nav_header block with all props
+            const navHeaderBlock = preset.blocks.find(b => b.type === 'nav_header');
+            if (navHeaderBlock && navHeaderBlock.props) {
+                // Merge preset props into target, preserving content keys
+                var contentKeys = {
+                    brand_name: 1, brand_tagline: 1, home_url: 1,
+                    logo_text: 1, logo_url: 1, logo_image: 1, logo_alt: 1,
+                    logo_mobile_image: 1, logo_badge_symbol: 1,
+                    nav_links: 1, nav_source: 1, menu_source: 1, menu_id: 1, menu_location: 1,
+                    cta_text: 1, cta_url: 1, cta_label: 1, cta2_text: 1, cta2_url: 1,
+                    social_links: 1, topbar_text: 1, topbar_end_text: 1, topbar_phone: 1,
+                    topbar_email: 1, topbar_address: 1, topbar_links: 1, search_placeholder: 1,
+                    mobile_bottom_bar_items: 1
+                };
+                
+                if (!target.props || typeof target.props !== 'object' || Array.isArray(target.props)) target.props = {};
+                
+                // Apply all preset props except content keys
+                Object.keys(navHeaderBlock.props).forEach(function(propKey) {
+                    if (contentKeys[propKey]) return;
+                    target.props[propKey] = navHeaderBlock.props[propKey];
+                });
+                
+                // Preserve the preset's base skin (header_skin) and mark with _preset_slug
+                // This ensures the renderer uses the correct skin (default/glass_nimbus/curved)
+                if (navHeaderBlock.props.header_skin) {
+                    target.props.header_skin = navHeaderBlock.props.header_skin;
+                }
+                target.props._preset_slug = preset.slug;
+                
+                this.schedulePropUpdate();
+                this.showToast('پیش‌تنظیم هدر «' + preset.title + '» اعمال شد', 'success');
             }
         },
 
