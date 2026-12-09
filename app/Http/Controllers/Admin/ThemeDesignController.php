@@ -2352,6 +2352,20 @@ class ThemeDesignController extends Controller
                 }
             }
 
+            // Ensure the preset slug is propagated to the nav_header block for grant checking
+            if ($remoteKind === 'header') {
+                foreach ($rawBlocks as &$block) {
+                    if (($block['type'] ?? '') === 'nav_header') {
+                        if (!isset($block['props']) || !is_array($block['props'])) {
+                            $block['props'] = [];
+                        }
+                        $block['props']['_preset_slug'] = $remoteSlug;
+                        break;
+                    }
+                }
+                unset($block);
+            }
+
             $zone = match ($remoteKind) {
                 'header' => 'header',
                 'footer' => 'footer',
