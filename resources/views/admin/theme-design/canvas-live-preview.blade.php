@@ -1,3 +1,4 @@
+
 @push('head')
 {{-- No <title> here. layouts/canvas-theme.blade.php renders its own
      <title> at line 73 AND renders @stack('head') at line 166, inside the
