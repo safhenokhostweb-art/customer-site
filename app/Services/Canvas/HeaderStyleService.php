@@ -84,7 +84,7 @@ class HeaderStyleService
                 continue;
             }
 
-            $rawProps = $block['props'] ?? null;
+            $rawProps = $block['props'] ?? $block['settings'] ?? null;
             if (is_string($rawProps) && trim($rawProps) !== '') {
                 $decodedProps = json_decode($rawProps, true);
                 $rawProps = is_array($decodedProps) ? $decodedProps : [];
@@ -172,15 +172,18 @@ class HeaderStyleService
             $blocks[$navIndex]['type'] = 'nav_header';
         }
 
-        // Skin defaults fill only missing controls. The purchased preset then
-        // overrides its own allow-listed visual/feature keys. Content keys are
-        // excluded from both paths and remain exactly what the customer wrote.
+        // Skin defaults fill only missing controls — except complete skins
+        // whose catalog entry opts into `overwrite` (Sanobar Net): adopting
+        // the skin means adopting its palette and feature toggles, while
+        // content keys remain excluded and exactly what the customer wrote.
+        // The purchased preset then overrides its own allow-listed keys.
+        $overwriteDefaults = HeaderStyleCatalog::applyMode($styleKey) === 'overwrite';
         foreach ($defaults as $propKey => $value) {
             $propKeyStr = (string) $propKey;
             if (! HeaderStyleCatalog::isPatchKeyAllowed($propKeyStr, $styleKey) || ! HeaderStyleCatalog::keyMatchesTarget($propKeyStr, $target)) {
                 continue;
             }
-            if (! array_key_exists($propKeyStr, $props) || $props[$propKeyStr] === null) {
+            if ($overwriteDefaults || ! array_key_exists($propKeyStr, $props) || $props[$propKeyStr] === null) {
                 $props[$propKeyStr] = $value;
             }
         }
@@ -281,7 +284,7 @@ class HeaderStyleService
         }
 
         $defaults = HeaderStyleCatalog::defaultPropsForTarget($styleKey, $target);
-        $mode = HeaderStyleCatalog::isStylePack($styleKey) ? 'overwrite' : 'fill';
+        $mode = HeaderStyleCatalog::applyMode($styleKey);
 
         if (HeaderStyleCatalog::isStylePack($styleKey)) {
             $item = $this->catalogHeader((string) $style['asset_slug']);
@@ -385,7 +388,9 @@ class HeaderStyleService
             }
             $type = (string) ($block['type'] ?? '');
             if (in_array($type, ['nav_header', 'header_glass_nimbus', 'header_modern_v1'], true)) {
-                return is_array($block['props'] ?? null) ? $block['props'] : [];
+                $presetBlockProps = $block['props'] ?? $block['settings'] ?? null;
+
+                return is_array($presetBlockProps) ? $presetBlockProps : [];
             }
         }
 

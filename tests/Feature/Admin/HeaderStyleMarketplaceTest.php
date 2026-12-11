@@ -254,6 +254,71 @@ class HeaderStyleMarketplaceTest extends TestCase
         $this->assertArrayNotHasKey('logo_text', $response->json('defaults'));
     }
 
+    public function test_sanobar_defaults_are_overwrite_and_free_of_content_keys(): void
+    {
+        $admin = $this->makeAdmin();
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldNotReceive('canvasMarketplaceAssets');
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        // Sanobar Net is a free skin: no grant needed to read its defaults.
+        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::none());
+
+        $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.header-style-defaults'), [
+            'style' => 'header-sanobar-net',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('style', 'header-sanobar-net')
+            ->assertJsonPath('mode', 'overwrite')
+            ->assertJsonPath('defaults.bg_color', '#FFFDF8')
+            ->assertJsonPath('defaults.sanobar_blur', 16);
+        $this->assertArrayNotHasKey('logo_text', $response->json('defaults'));
+        $this->assertArrayNotHasKey('nav_links', $response->json('defaults'));
+    }
+
+    public function test_sanobar_apply_overwrites_its_visuals_but_preserves_customer_content(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->seedDraftHeader();
+
+        // A pre-existing header with its own colors and hidden actions:
+        // adopting the complete Sanobar skin must replace exactly those.
+        $draft = json_decode((string) Setting::get('active_canvas_theme_data'), true);
+        $draft['header_variants'][0]['blocks'][0]['props']['bg_color'] = '#123456';
+        $draft['header_variants'][0]['blocks'][0]['props']['show_search'] = false;
+        Setting::set('canvas_draft_data', json_encode($draft, JSON_UNESCAPED_UNICODE), 'theme');
+
+        $platform = $this->mock(PlatformApiService::class);
+        // No preset row needed: the package defaults are authoritative.
+        $platform->shouldReceive('canvasMarketplaceAssets')->once()->andReturn(['headers' => []]);
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::none());
+
+        $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-header-style'), [
+            'asset_kind' => AssetRef::KIND_HEADER,
+            'asset_key' => 'header-sanobar-net',
+        ]);
+
+        $response->assertOk()->assertJsonPath('success', true);
+
+        $saved = json_decode((string) Setting::get('canvas_draft_data'), true);
+        $props = $saved['header_variants'][0]['blocks'][0]['props'];
+        $this->assertSame('header-sanobar-net', $props['header_skin']);
+        $this->assertSame('header-sanobar-net', $props['_preset_slug']);
+        $this->assertSame('#FFFDF8', $props['bg_color']);
+        $this->assertTrue((bool) $props['show_search']);
+        $this->assertSame(16, $props['sanobar_blur']);
+        // Customer-authored content is never overwritten by a style apply.
+        $this->assertSame('فروشگاه مشتری', $props['logo_text']);
+        $this->assertSame('تماس با ما', $props['cta_text']);
+        $this->assertCount(2, $props['nav_links']);
+        $this->assertSame('telegram', $props['social_links'][0]['network']);
+    }
+
     public function test_apply_header_style_can_target_top_header_or_mobile_bottom_bar_independently(): void
     {
         $admin = $this->makeAdmin();

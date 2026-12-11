@@ -3111,9 +3111,12 @@ function canvasEditor() {
             var target = this.blocks.find(b => b.id === blockId) || this.selectedBlock;
             if (!target || target.id !== blockId) return;
             
-            // The preset blocks should contain a nav_header block with all props
+            // The preset blocks should contain a nav_header block with all props.
+            // Legacy platform rows carry them under `settings`, canonical
+            // rows under `props` — accept both so no preset silently no-ops.
             const navHeaderBlock = preset.blocks.find(b => b.type === 'nav_header');
-            if (navHeaderBlock && navHeaderBlock.props) {
+            const presetProps = navHeaderBlock ? (navHeaderBlock.props || navHeaderBlock.settings) : null;
+            if (navHeaderBlock && presetProps) {
                 // Merge preset props into target, preserving content keys
                 var contentKeys = {
                     brand_name: 1, brand_tagline: 1, home_url: 1,
@@ -3131,15 +3134,16 @@ function canvasEditor() {
                 if (!target.props || typeof target.props !== 'object' || Array.isArray(target.props)) target.props = {};
                 
                 // Apply all preset props except content keys
-                Object.keys(navHeaderBlock.props).forEach(function(propKey) {
+                Object.keys(presetProps).forEach(function(propKey) {
                     if (contentKeys[propKey]) return;
-                    target.props[propKey] = navHeaderBlock.props[propKey];
+                    target.props[propKey] = presetProps[propKey];
                 });
-                
-                // Preserve the preset's base skin (header_skin) and mark with _preset_slug
-                // This ensures the renderer uses the correct skin (default/glass_nimbus/curved)
-                if (navHeaderBlock.props.header_skin) {
-                    target.props.header_skin = navHeaderBlock.props.header_skin;
+
+                // Preserve the preset's skin (header_skin) and mark with _preset_slug.
+                // Sanobar Net presets carry the canonical skin itself, so the
+                // editor and both renderers resolve the same unified header.
+                if (presetProps.header_skin) {
+                    target.props.header_skin = presetProps.header_skin;
                 }
                 target.props._preset_slug = preset.slug;
                 
