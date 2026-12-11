@@ -2901,6 +2901,7 @@ function canvasEditor() {
                 'curved_wing_end': { content: 'show_cart', style: 'action_icon_bg', advanced: 'sticky' },
                 'curved_center': { content: 'logo_image', style: 'curved_circle_bg_image', advanced: 'curved_hide_circle_on_scroll', altContent: 'logo_text' },
                 'mobile_bottom_bar': { content: 'mobile_bottom_bar_items', style: 'mobile_bottom_bar_bg', advanced: 'mobile_bottom_bar_safe_area', altContent: 'mobile_bottom_bar_enable' },
+                'header': { content: 'header_skin', style: 'bg_color', advanced: 'sticky' },
                 'curved_badge': { content: 'curved_badge_text', style: 'curved_topbar_social_bg', advanced: 'curved_badge_url' },
                 'curved_menu_start': { content: 'nav_links', style: 'menu_typography', advanced: 'burger_breakpoint', altStyle: 'curved_ribbon_bg' },
                 'curved_menu_end': { content: 'nav_links', style: 'menu_typography', advanced: 'burger_breakpoint', altStyle: 'curved_ribbon_bg' },
@@ -2943,43 +2944,68 @@ function canvasEditor() {
                 }
             }
 
-            const locateAndFocus = () => {
-                const selectors = [
-                    `[data-inspector-field="${targetField}"]`,
-                    `[data-inspector-group="${targetField}"]`,
-                    `[data-testid="tb-field-${targetField}"]`,
-                    `[data-testid="tb-prop-${targetField}"]`,
-                    altField ? `[data-inspector-field="${altField}"]` : null,
-                    altField ? `[data-inspector-group="${altField}"]` : null,
-                    altField ? `[data-testid="tb-field-${altField}"]` : null,
-                    altField ? `[data-testid="tb-prop-${altField}"]` : null,
-                    `#ctrl-${targetField}`,
-                    altField ? `#ctrl-${altField}` : null
-                ].filter(Boolean);
+            // Only the active tab's controls exist in the DOM
+            // (panelFields(selectedTab)), so switch to the owning tab first.
+            this.activateTabForControl(targetField);
+            this.$nextTick(() => this.focusInspectorControl(targetField, altField));
+        },
 
-                let fieldEl = null;
-                for (const sel of selectors) {
-                    fieldEl = document.querySelector(sel);
-                    if (fieldEl) break;
+        panelForControl(field) {
+            const schema = this.selectedSchema || {};
+            const fieldDef = field ? schema[field] : null;
+            // Unknown targets (e.g. a renderer-only group) must not yank the
+            // user off the tab they were working in.
+            if (!fieldDef) return null;
+            const panel = fieldDef.panel || 'content';
+            return ['content', 'style', 'advanced'].includes(panel) ? panel : 'content';
+        },
+
+        activateTabForControl(field) {
+            const tab = this.panelForControl(field);
+            if (!tab || this.selectedTab === tab) return false;
+            this.selectedTab = tab;
+            return true;
+        },
+
+        findInspectorControl(field) {
+            if (!field) return null;
+            const selectors = [
+                `[data-inspector-field="${field}"]`,
+                `[data-inspector-group="${field}"]`,
+                `[data-testid="tb-field-${field}"]`,
+                `[data-testid="tb-prop-${field}"]`,
+                `#ctrl-${field}`
+            ];
+            for (const sel of selectors) {
+                const match = document.querySelector(sel);
+                if (match) return match;
+            }
+            return null;
+        },
+
+        focusInspectorControl(targetField, altField) {
+            let fieldEl = this.findInspectorControl(targetField);
+            if (!fieldEl && altField) {
+                if (this.activateTabForControl(altField)) {
+                    this.$nextTick(() => this.focusInspectorControl(altField, null));
+                    return;
                 }
+                fieldEl = this.findInspectorControl(altField);
+            }
+            if (!fieldEl) return;
 
-                if (!fieldEl) return;
-
-                const group = fieldEl.closest('[data-inspector-group]');
-                const toggle = group?.querySelector(':scope > button[aria-expanded="false"]');
-                if (toggle) toggle.click();
-                fieldEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                fieldEl.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-2', 'rounded-lg', 'transition-all');
-                setTimeout(() => {
-                    fieldEl.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-2');
-                }, 2500);
-                const input = fieldEl.querySelector('input, select, textarea, button') || fieldEl;
-                if (typeof input.focus === 'function') {
-                    try { input.focus(); } catch (e) {}
-                }
-            };
-
-            this.$nextTick(locateAndFocus);
+            const group = fieldEl.closest('[data-inspector-group]');
+            const toggle = group?.querySelector(':scope > button[aria-expanded="false"]');
+            if (toggle) toggle.click();
+            fieldEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            fieldEl.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-2', 'rounded-lg', 'transition-all');
+            setTimeout(() => {
+                fieldEl.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-2');
+            }, 2500);
+            const input = fieldEl.querySelector('input, select, textarea, button') || fieldEl;
+            if (typeof input.focus === 'function') {
+                try { input.focus(); } catch (e) {}
+            }
         },
 
         // ADR-082: the mixin's prop writer, the same path as the x-model
@@ -3042,10 +3068,12 @@ function canvasEditor() {
                 var contentKeys = {
                     brand_name: 1, brand_tagline: 1, home_url: 1,
                     logo_text: 1, logo_url: 1, logo_image: 1, logo_alt: 1,
-                    logo_mobile_image: 1, logo_badge_symbol: 1,
-                    nav_links: 1, nav_source: 1, menu_source: 1, menu_id: 1, menu_location: 1,
+                    logo_mobile_image: 1, logo_badge_symbol: 1, logo_tagline: 1,
+                    nav_links: 1, nav_source: 1, menu_source: 1, menu_items: 1,
+                    menu_id: 1, menu_location: 1, selected_menu_id: 1, selected_page_ids: 1,
                     cta_text: 1, cta_url: 1, cta_label: 1, cta2_text: 1, cta2_url: 1,
-                    social_links: 1, topbar_text: 1, topbar_end_text: 1, topbar_phone: 1,
+                    social_links: 1, topbar_text: 1, topbar_badge: 1, topbar_end_text: 1,
+                    topbar_end_url: 1, topbar_phone: 1,
                     topbar_email: 1, topbar_address: 1, topbar_links: 1, search_placeholder: 1,
                     mobile_bottom_bar_items: 1
                 };
@@ -3090,10 +3118,12 @@ function canvasEditor() {
                 var contentKeys = {
                     brand_name: 1, brand_tagline: 1, home_url: 1,
                     logo_text: 1, logo_url: 1, logo_image: 1, logo_alt: 1,
-                    logo_mobile_image: 1, logo_badge_symbol: 1,
-                    nav_links: 1, nav_source: 1, menu_source: 1, menu_id: 1, menu_location: 1,
+                    logo_mobile_image: 1, logo_badge_symbol: 1, logo_tagline: 1,
+                    nav_links: 1, nav_source: 1, menu_source: 1, menu_items: 1,
+                    menu_id: 1, menu_location: 1, selected_menu_id: 1, selected_page_ids: 1,
                     cta_text: 1, cta_url: 1, cta_label: 1, cta2_text: 1, cta2_url: 1,
-                    social_links: 1, topbar_text: 1, topbar_end_text: 1, topbar_phone: 1,
+                    social_links: 1, topbar_text: 1, topbar_badge: 1, topbar_end_text: 1,
+                    topbar_end_url: 1, topbar_phone: 1,
                     topbar_email: 1, topbar_address: 1, topbar_links: 1, search_placeholder: 1,
                     mobile_bottom_bar_items: 1
                 };

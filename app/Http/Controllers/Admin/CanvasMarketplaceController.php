@@ -99,7 +99,9 @@ class CanvasMarketplaceController extends Controller
         }
 
         try {
-            $siteEntitlements = $this->entitlements->current();
+            // The marketplace is where a grant/revoke must show immediately:
+            // read the platform's current answer instead of a 5-minute cache.
+            $siteEntitlements = $this->entitlements->current(true);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Canvas marketplace entitlements load failed: ' . $e->getMessage());
             $siteEntitlements = SiteAssetEntitlements::empty();
@@ -402,7 +404,7 @@ class CanvasMarketplaceController extends Controller
 
         $styleKey = is_array($style) ? (string) $style['key'] : null;
         $granted = $styleKey !== null
-            ? HeaderStyleCatalog::isAllowed($styleKey, $this->entitlements->current())
+            ? HeaderStyleCatalog::isAllowed($styleKey, $this->entitlements->current(true))
             : (($item['access_type'] ?? 'free') !== 'paid');
         $watermark = ! $granted && (
             ($item['access_type'] ?? 'free') === 'paid'

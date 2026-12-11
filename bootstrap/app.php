@@ -32,6 +32,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // could never legitimately pass for this endpoint's real callers.
         $middleware->validateCsrfTokens(except: [
             'builder/api/theme/*',
+            // The platform -> tenant entitlement invalidation ping
+            // (CustomerEntitlementInvalidator) is a server-to-server POST
+            // authenticated only by the X-Provision-Secret header.
+            'builder/api/entitlements/*',
         ]);
 
         $middleware->web(prepend: [

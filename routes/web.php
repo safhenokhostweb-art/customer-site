@@ -250,6 +250,9 @@ Route::middleware('install.check')->group(function () {
         Route::post('/api/theme/install', [PageBuilderController::class, 'installTheme'])->name('api.theme.install');
         Route::post('/api/theme/upgrade', [PageBuilderController::class, 'upgradeTheme'])->name('api.theme.upgrade');
         Route::post('/api/theme/rollback', [PageBuilderController::class, 'rollbackTheme'])->name('api.theme.rollback');
+        // Platform -> tenant entitlement cache invalidation (grant/revoke).
+        Route::post('/api/entitlements/invalidate', [\App\Http\Controllers\AssetEntitlementInvalidationController::class, 'invalidate'])
+            ->name('api.entitlements.invalidate');
     });
     Route::get('/contact', [ContactController::class, 'show'])->name('contact.show');
     Route::post('/contact', [ContactController::class, 'submit'])->name('contact.submit');

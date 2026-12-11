@@ -45,7 +45,9 @@ return [
     | پس از این مدت، درخواست بعدی به API پلتفرم می‌رود و دادهٔ تازه می‌گیرد.
     | پیش‌فرض ۳۰۰ = ۵ دقیقه (اعلان‌ها بدون بازخوانی دستی به‌روز می‌شوند).
     */
-    'platform_config_cache_ttl' => (int) env('PLATFORM_CONFIG_CACHE_TTL', 300),
+    // Safety net only: the platform pushes an invalidation on every
+    // grant/revoke, so this bounds how long a missed ping can stay stale.
+    'platform_config_cache_ttl' => (int) env('PLATFORM_CONFIG_CACHE_TTL', 60),
 
     /*
     | هزینه ارسال پیش‌فرض فروشگاه (تومان).

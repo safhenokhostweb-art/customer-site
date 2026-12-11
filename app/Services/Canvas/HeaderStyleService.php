@@ -128,15 +128,21 @@ class HeaderStyleService
         }
 
         $styleKey = (string) $style['key'];
-        $site = $this->entitlements->current();
+        // Applying is an authority decision: never act on a cached grant that
+        // may already have been revoked on the platform.
+        $site = $this->entitlements->current(true);
         if (! HeaderStyleCatalog::isAllowed($styleKey, $site)) {
             throw new AuthorizationException('این استایل برای سایت شما فعال نیست.');
         }
 
-        $item = $this->catalogHeader((string) $style['asset_slug']);
-        if ($item === null) {
-            throw new NotFoundHttpException('دارایی هدر در کاتالوگ پلتفرم یافت نشد.');
-        }
+        // A catalog skin (e.g. the free `header-sanobar-net`) may have no
+        // preset row on the platform; its SharedHeaderSchema defaults are
+        // authoritative, so a missing catalog item must not block applying it.
+        $item = $this->catalogHeader((string) $style['asset_slug']) ?? [
+            'slug' => (string) $style['asset_slug'],
+            'title' => (string) $style['title'],
+            'blocks' => [],
+        ];
 
         $themeData = $this->currentThemeData();
         if ($themeData === []) {
@@ -270,7 +276,7 @@ class HeaderStyleService
         }
 
         $styleKey = (string) $style['key'];
-        if (! HeaderStyleCatalog::isAllowed($styleKey, $this->entitlements->current())) {
+        if (! HeaderStyleCatalog::isAllowed($styleKey, $this->entitlements->current(true))) {
             throw new AuthorizationException('این پوسته برای سایت شما فعال نیست.');
         }
 
