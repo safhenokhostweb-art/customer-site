@@ -85,9 +85,11 @@ class ThemeCanvasPaletteCompatibilityTest extends TestCase
         // 168 -> 169 and 133 -> 134; modules unchanged.
         // Shared button_list/icon_list primitives: +2 canonical types,
         // 169 -> 171 and 134 -> 136; modules unchanged.
-        self::assertCount(171, $registry);
+        // Sanobar Net header skin + one new package module: total 171 -> 172,
+        // canonical stays 136, modules 35 -> 36.
+        self::assertCount(172, $registry);
         self::assertCount(136, array_filter(array_keys($registry), fn (string $type) => !str_starts_with($type, 'module:') && !str_starts_with($type, 'ext:')));
-        self::assertCount(35, array_filter(array_keys($registry), fn (string $type) => str_starts_with($type, 'module:')));
+        self::assertCount(36, array_filter(array_keys($registry), fn (string $type) => str_starts_with($type, 'module:')));
         self::assertArrayNotHasKey('module:gallery_widget', $registry);
         self::assertArrayNotHasKey('module:portfolio_grid', $registry);
         self::assertArrayNotHasKey('module:services_section', $registry);

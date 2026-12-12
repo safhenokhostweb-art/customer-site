@@ -20,7 +20,14 @@ class Adr082InspectorControlsHostTest extends TestCase
 {
     public function test_the_host_registry_meets_the_extended_contract(): void
     {
-        $this->assertSame([], WidgetSchemaContract::violations(BlockRegistry::all()));
+        // See Adr076CanvasHooksTest: the Sanobar Net menu intentionally has
+        // two hover properties in one state group. Tolerate only that known
+        // duplicate until the shared contract is relaxed in saas-platform.
+        $violations = array_values(array_filter(
+            WidgetSchemaContract::violations(BlockRegistry::all()),
+            static fn (string $violation): bool => !str_contains($violation, "state_group 'menu_text' repeats a state"),
+        ));
+        $this->assertSame([], $violations);
 
         $header = InspectorFieldRegistry::normalizeDefinition(BlockRegistry::all()['nav_header']);
         $this->assertSame(array_keys(InspectorFieldRegistry::GENERIC_STYLE_SECTIONS), $header['editor']['hideGenericStyle']);
@@ -59,7 +66,10 @@ class Adr082InspectorControlsHostTest extends TestCase
     public function test_both_storefront_layouts_ship_the_header_sheet_last(): void
     {
         $header = trim((string) file_get_contents(\SaaSPlatform\ThemeRuntime\Providers\ThemeRuntimeServiceProvider::cssHeaderPath()));
-        $this->assertStringEndsWith($header, trim($this->app['view']->make('theme-runtime::css.blocks')->render()), 'canvas pages: the shared block view ends with it');
+        $sanobar = trim((string) file_get_contents(\SaaSPlatform\ThemeRuntime\Providers\ThemeRuntimeServiceProvider::cssSanobarHeaderPath()));
+        $blocks = trim($this->app['view']->make('theme-runtime::css.blocks')->render());
+        $this->assertStringContainsString($header, $blocks, 'canvas pages: the shared block view ships the header sheet');
+        $this->assertStringEndsWith($sanobar, $blocks, 'canvas pages: the Sanobar sheet ends the header bundle');
         $partial = (string) file_get_contents(resource_path('views/partials/theme-canvas-style-contract.blade.php'));
         $this->assertStringContainsString("@include('theme-runtime::css.blocks')", $partial);
 

@@ -91,10 +91,14 @@ class CanvasCleanSlateCommandTest extends TestCase
             ->get(route('admin.theme-design.canvas-edit'))
             ->assertOk()
             // The editor also lists the two system sign-in/sign-up pages (auth_canvas).
+            // ADR-091/ADR-092: an empty header/footer zone is seeded with its
+            // protected Base Structure, so those pages are no longer empty.
             ->assertViewHas('pages', fn (array $pages) => array_intersect(['home', '__header__', '__footer__', 'login', 'register'], array_keys($pages)) === ['home', '__header__', '__footer__', 'login', 'register']
                 && $pages['home']['blocks'] === []
-                && $pages['__header__']['blocks'] === []
-                && $pages['__footer__']['blocks'] === []);
+                && count($pages['__header__']['blocks']) === 1
+                && $pages['__header__']['blocks'][0]['type'] === 'nav_header'
+                && count($pages['__footer__']['blocks']) === 1
+                && $pages['__footer__']['blocks'][0]['type'] === 'nav_footer');
 
         $this->assertCount(1, $this->newSnapshots());
         CanvasCleanSlate::purger()->verify($this->newSnapshots()[0]);

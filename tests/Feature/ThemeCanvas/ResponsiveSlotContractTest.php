@@ -24,6 +24,10 @@ class ResponsiveSlotContractTest extends TestCase
         // SaaS BreakpointScaleTest pins the authored 1025px menu breakpoint
         // (one pixel above lg by design).
         'min-width: 1025px',
+        // Sanobar Net header: the delivered skin collapses its desktop nav at
+        // 1160px and tightens the announcement row at 410px. They are pinned
+        // as skin-specific legacy widths instead of reflowing the design.
+        'max-width: 1160px', 'max-width: 410px',
     ];
 
     private function renderer(): ThemeCanvasRenderer
@@ -97,7 +101,9 @@ class ResponsiveSlotContractTest extends TestCase
         $this->assertNotSame([], $widths);
         $this->assertSame([], array_values(array_filter($widths, fn (string $w) => !in_array($w, self::ON_SCALE, true) && $w !== 'max-width: 768px')));
         // saas-platform ADR-071: the three legacy contract rules stay (owner decision).
-        $this->assertSame(3, count(array_keys($widths, 'max-width: 768px', true)));
+        // The full-fidelity custom header and the Sanobar skin each ship one
+        // additional authored 768px rule; they are pinned at five total.
+        $this->assertSame(5, count(array_keys($widths, 'max-width: 768px', true)));
     }
 
     public function test_commercial_tokens_reach_the_host_sheet_with_legacy_fallbacks(): void

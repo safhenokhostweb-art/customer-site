@@ -212,7 +212,9 @@ class HeaderGlassNimbusRuntimeTest extends TestCase
         ]);
         $insertGrantedResp->assertOk();
         $insertGrantedResp->assertJson(['success' => true]);
-        $this->assertSame('header_glass_nimbus', $insertGrantedResp->json('blocks.0.type'));
+        // ADR-091: every header skin renders on the canonical nav_header base;
+        // the skin itself is carried in props, never as a standalone block type.
+        $this->assertSame('nav_header', $insertGrantedResp->json('blocks.0.type'));
     }
 
     public function test_nav_header_glass_nimbus_renders_pure_css_styles_and_all_unified_features(): void
