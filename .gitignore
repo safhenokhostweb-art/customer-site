@@ -42,6 +42,8 @@ cursor-rules-sync.local.json
 /storage/advertisements/
 /storage/installed.lock
 /vendor
+composer.phar
+public/assets/fonts/lalezar/
 Homestead.json
 Homestead.yaml
 Thumbs.db
