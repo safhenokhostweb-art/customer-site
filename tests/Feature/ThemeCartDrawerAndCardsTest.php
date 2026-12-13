@@ -87,7 +87,7 @@ class ThemeCartDrawerAndCardsTest extends TestCase
 
         $renderer = (new BlockRenderer())->setMode('public');
         $header = $renderer->renderBlock(['type' => 'nav_header', 'id' => 'h', 'props' => ['show_cart' => true]]);
-        $this->assertStringContainsString('href="/shop/cart" class="tb-nav-header-icon-link tb-cart-trigger" data-tb-cart-open', $header);
+        $this->assertStringContainsString('href="/shop/cart" class="tb-nav-header-icon-link tb-nav-header-cart tb-cart-trigger" data-tb-cart-open', $header);
         $this->assertStringContainsString('&quot;mini&quot;:&quot;/shop/cart/mini&quot;', $header);
 
         $grid = $renderer->renderBlock(['type' => 'product_grid', 'id' => 'g', 'props' => ['limit' => 4]]);

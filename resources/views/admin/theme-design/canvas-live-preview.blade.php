@@ -217,6 +217,13 @@ body.tb-drag-active .tb-drop-zone {
             disableInlineEditing();
             return;
         }
+        var inspectorFieldEl = e.target.closest('[data-inspector-field]');
+        if (inspectorFieldEl && e.target.closest('a[href]')) {
+            e.preventDefault();
+            var field = inspectorFieldEl.getAttribute('data-inspector-field');
+            notifyParent({ action: 'inspectorFocus', field: field });
+            return;
+        }
         var editableEl = e.target.closest('[data-tb-editable]');
         if (editableEl) {
             e.preventDefault();

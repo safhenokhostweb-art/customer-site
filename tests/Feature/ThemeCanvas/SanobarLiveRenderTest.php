@@ -52,4 +52,52 @@ class SanobarLiveRenderTest extends TestCase
         self::assertStringContainsString('متن اطلاعیه ویرایش‌شده', $html);
         self::assertStringContainsString('مدیریت مشتریان', $html, 'mega-menu defaults must render incrementally too');
     }
+
+    public function test_unsaved_sanobar_render_keeps_link_owner_field_and_duration(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+
+        $block = [
+            'id' => 'sanobar-owner-test',
+            'type' => 'nav_header',
+            'props' => SharedHeaderSchema::fullDefaultProps('header-sanobar-net'),
+        ];
+
+        foreach ([437, 281] as $duration) {
+            $block['props']['sanobar_transition_duration'] = $duration;
+
+            $response = $this->postJson(
+                route('admin.theme-design.canvas-render-block'),
+                ['block' => $block]
+            )->assertOk();
+
+            $doc = new \DOMDocument();
+            $doc->loadHTML(
+                (string) $response->json('html'),
+                LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING
+            );
+            $xpath = new \DOMXPath($doc);
+            $link = $xpath->query(
+                '//a[contains(concat(" ", normalize-space(@class), " "), " sn-nav__link ")]'
+            )->item(0);
+
+            self::assertInstanceOf(\DOMElement::class, $link, 'Missing menu link');
+            self::assertSame('nav_links', $link->getAttribute('data-inspector-field'));
+            self::assertSame('menu', $link->getAttribute('data-tb-inspector-target'));
+            self::assertSame(
+                $block['id'],
+                $xpath->evaluate('string(ancestor::*[@data-tb-block-id][1]/@data-tb-block-id)', $link),
+                'The visible link is not inside its own editable block'
+            );
+
+            $style = $xpath->evaluate(
+                'string(ancestor::div[contains(concat(" ", normalize-space(@class), " "), " sn-root ")][1]/@style)',
+                $link
+            );
+            self::assertMatchesRegularExpression(
+                '/(?:^|;)\s*--sn-trans-dur\s*:\s*' . $duration . 'ms\s*(?:;|$)/',
+                $style
+            );
+        }
+    }
 }
