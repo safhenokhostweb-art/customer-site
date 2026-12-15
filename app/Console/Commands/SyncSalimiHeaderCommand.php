@@ -39,9 +39,7 @@ class SyncSalimiHeaderCommand extends Command
             $query->where('site_id', $siteId);
         }
         if (! $isPresetSelector) {
-            $query->where(function ($q) use ($target): void {
-                $q->where('id', $target)->orWhere('slug', $target);
-            });
+            $query->where('id', $target);
         }
 
         $templates = $query->get();
