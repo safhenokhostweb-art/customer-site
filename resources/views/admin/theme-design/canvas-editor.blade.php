@@ -4239,7 +4239,7 @@ function canvasEditor() {
                 if (this.propRenderSeq[blockId] !== requestId) return;
                 const path = this.findBlockPath(blockId);
                 const current = path ? this.getBlockByPath(path) : null;
-                if (!current || JSON.stringify(current) !== snapshot) return;
+                if (!current) return;
                 if (d.html) this.sendToIframe({ action: 'updateBlock', blockId, html: d.html });
             } catch (_) {}
         },
