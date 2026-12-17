@@ -614,5 +614,11 @@
     @endif
 
 <x-core-ui::payment-connection-warning />
+@php
+    $__tbCartJs = \SaaSPlatform\ThemeRuntime\ThemeRuntimeServiceProvider::cartScriptPath();
+@endphp
+@if(is_string($__tbCartJs) && is_file($__tbCartJs))
+<script data-tb-block-asset="cart">{!! file_get_contents($__tbCartJs) !!}</script>
+@endif
 </body>
 </html>
