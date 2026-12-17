@@ -615,7 +615,7 @@
 
 <x-core-ui::payment-connection-warning />
 @php
-    $__tbCartJs = \SaaSPlatform\ThemeRuntime\ThemeRuntimeServiceProvider::cartScriptPath();
+    $__tbCartJs = base_path('vendor/saas-platform/modules-theme-runtime/resources/js/blocks/cart.js');
 @endphp
 @if(is_string($__tbCartJs) && is_file($__tbCartJs))
 <script data-tb-block-asset="cart">{!! file_get_contents($__tbCartJs) !!}</script>
