@@ -57,6 +57,10 @@
     @endif
     @if(file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
         @vite(['resources/css/app.css', 'resources/js/app.js'])
+        <style>
+            .tb-nav-header--storefront-v1 { font-size: 16px; line-height: 1.5; width: 100%; max-width: none; }
+            .tb-nav-header--storefront-v1 .tb-sfv1-mega { width: min(1320px, calc(100vw - 32px)); max-width: none; }
+        </style>
     @else
         <link rel="stylesheet" href="{{ asset('css/customer-admin-layout.css') }}?v={{ @filemtime(public_path('css/customer-admin-layout.css')) ?: time() }}">
     @endif
