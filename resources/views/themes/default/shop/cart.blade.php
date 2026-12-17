@@ -20,8 +20,9 @@
 
 /* ── Layout ── */
 .cart-pg { padding: 0 0 3rem; }
+.cart-pg svg { width: 20px; height: 20px; flex-shrink: 0; }
 .cart-pg__title { font-size: 1.5rem; font-weight: 800; color: #1e293b; margin: 0 0 1.75rem; display: -webkit-box; display: -ms-flexbox; display: flex; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: .625rem; }
-.cart-pg__title svg { color: var(--platform-primary,#4f46e5); }
+.cart-pg__title svg { width: 26px; height: 26px; color: var(--platform-primary,#4f46e5); }
 
 .cart-grid { display: -ms-grid; display: grid; gap: 1.75rem; -ms-grid-columns: 1fr; grid-template-columns: 1fr; }
 @media (min-width: 1024px) { .cart-grid { -ms-grid-columns: 1fr 380px; grid-template-columns: 1fr 380px; } }
