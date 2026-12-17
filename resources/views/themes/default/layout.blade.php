@@ -815,19 +815,13 @@
 @php
     $__tbCartJs = base_path('vendor/saas-platform/modules-theme-runtime/resources/js/blocks/cart.js');
 @endphp
+@php
+    $__tbBlocksCss = base_path('vendor/saas-platform/modules-theme-runtime/resources/css/theme-runtime-blocks.css');
+@endphp
+@if(is_string($__tbBlocksCss) && is_file($__tbBlocksCss))
+<style data-tb-runtime-blocks>{!! file_get_contents($__tbBlocksCss) !!}</style>
+@endif
 @if(is_string($__tbCartJs) && is_file($__tbCartJs))
-<style>
-  .tb-cart-drawer { position: fixed; inset: 0; z-index: 9999; display: flex; justify-content: flex-end; }
-  .tb-cart-drawer[hidden] { display: none; }
-  .tb-cart-drawer__backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
-  .tb-cart-drawer__panel { position: relative; z-index: 1; width: min(400px, 100vw); height: 100%; background: #fff; display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(0,0,0,.15); }
-  .tb-cart-drawer__head { padding: 1rem 1.25rem; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; }
-  .tb-cart-drawer__body { flex: 1; overflow-y: auto; padding: 1rem 1.25rem; }
-  .tb-cart-drawer__items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
-  .tb-cart-drawer__item { display: flex; gap: .75rem; align-items: center; padding-bottom: .75rem; border-bottom: 1px solid #f1f5f9; }
-  .tb-cart-drawer__item img { width: 56px; height: 56px; object-fit: cover; border-radius: .5rem; flex-shrink: 0; }
-  .tb-cart-drawer__foot { padding: 1rem 1.25rem; border-top: 1px solid #e2e8f0; }
-</style>
 <script data-tb-block-asset="cart">{!! file_get_contents($__tbCartJs) !!}</script>
 @endif
 </body>
