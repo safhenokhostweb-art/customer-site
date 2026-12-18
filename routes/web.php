@@ -337,6 +337,7 @@ Route::middleware('install.check')->group(function () {
         Route::get('/shop/compare', [ShopController::class, 'compare'])->name('shop.compare');
         Route::post('/shop/compare/toggle/{product}', [ShopController::class, 'compareToggle'])->middleware('throttle:shop-cart')->name('shop.compare.toggle');
         Route::get('/shop/wishlist', [ShopController::class, 'wishlist'])->name('shop.wishlist');
+        Route::get('/shop/wishlist/mini', [ShopController::class, 'wishlistMini'])->name('shop.wishlist.mini');
         Route::post('/shop/wishlist/toggle/{product}', [ShopController::class, 'wishlistToggle'])->middleware('throttle:shop-cart')->name('shop.wishlist.toggle');
         // Phase 5 / Wave 5.3 / P1-5: rate-limited shop write endpoints (limiters in AppServiceProvider).
         Route::post('/shop/stock-notify', [ShopController::class, 'stockNotify'])->middleware('throttle:shop-stock-notify')->name('shop.stock-notify');

@@ -812,6 +812,33 @@ class ShopController extends Controller
         return view(SiteHelper::view('shop.wishlist'), compact('items', 'pages'));
     }
 
+    public function wishlistMini(Request $request)
+    {
+        if (! SiteHelper::shopEnabled()) {
+            return response()->json(['count' => 0, 'items' => []]);
+        }
+        $svc = app(ShopWishlistService::class);
+        $items = $svc->wishlist()->items()->with('product')->get()->map(function ($wi) {
+            $p = $wi->product;
+            if (! $p) {
+                return null;
+            }
+            $rawImg = $p->image ?? $p->thumbnail ?? $p->featured_image ?? null;
+            return [
+                'id' => $p->id,
+                'title' => $p->title,
+                'url' => route('shop.show', $p->slug),
+                'image' => $rawImg ? \App\Helpers\ImageHelper::url($rawImg) : '',
+                'price_html' => \App\Helpers\CurrencyHelper::formatPrice($p->display_price),
+            ];
+        })->filter()->values();
+
+        return response()->json([
+            'count' => $items->count(),
+            'items' => $items,
+        ]);
+    }
+
     public function wishlistToggle(Request $request, Product $product)
     {
         if (! SiteHelper::shopEnabled()) {

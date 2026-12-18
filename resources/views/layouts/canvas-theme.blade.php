@@ -620,5 +620,6 @@
 @if(is_string($__tbCartJs) && is_file($__tbCartJs))
 <script data-tb-block-asset="cart">{!! file_get_contents($__tbCartJs) !!}</script>
 @endif
+@include('partials.wishlist-drawer')
 </body>
 </html>
