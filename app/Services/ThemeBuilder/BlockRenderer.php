@@ -703,12 +703,27 @@ class BlockRenderer extends \SaaSPlatform\ThemeRuntime\BlockRenderer
             $cart = ['page' => $route('shop.cart'), 'mini' => $mini, 'add' => $route('shop.cart.add'), 'update' => $route('shop.cart.update'), 'remove' => $route('shop.cart.remove'), 'count' => $count];
         }
 
+        $wishlistCount = 0;
+        if ($shop) {
+            try {
+                if (auth()->check() && class_exists(\App\Models\Wishlist::class)) {
+                    $wishlistCount = (int) \App\Models\Wishlist::where('user_id', auth()->id())->count();
+                } else {
+                    $wishlistSession = $session?->get('shop_wishlist', $session?->get('wishlist', []));
+                    $wishlistCount = is_array($wishlistSession) ? count($wishlistSession) : 0;
+                }
+            } catch (\Throwable) {
+                $wishlistCount = 0;
+            }
+        }
+
         return $this->siteEndpointsCache = [
             'newsletter' => $route('newsletter.subscribe'),
             'csrf' => $session?->token(),
             'search' => $search,
             'suggest' => $suggest,
             'cart' => $cart,
+            'wishlist' => ['count' => $wishlistCount],
         ];
     }
 
