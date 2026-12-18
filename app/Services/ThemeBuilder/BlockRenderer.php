@@ -706,11 +706,8 @@ class BlockRenderer extends \SaaSPlatform\ThemeRuntime\BlockRenderer
         $wishlistCount = 0;
         if ($shop) {
             try {
-                if (auth()->check() && class_exists(\App\Models\Wishlist::class)) {
-                    $wishlistCount = (int) \App\Models\Wishlist::where('user_id', auth()->id())->count();
-                } else {
-                    $wishlistSession = $session?->get('shop_wishlist', $session?->get('wishlist', []));
-                    $wishlistCount = is_array($wishlistSession) ? count($wishlistSession) : 0;
+                if (class_exists(\App\Services\ShopWishlistService::class)) {
+                    $wishlistCount = (int) app(\App\Services\ShopWishlistService::class)->wishlist()->items()->count();
                 }
             } catch (\Throwable) {
                 $wishlistCount = 0;
