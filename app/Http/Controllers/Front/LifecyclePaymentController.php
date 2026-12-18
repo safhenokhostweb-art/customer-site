@@ -157,7 +157,16 @@ class LifecyclePaymentController extends Controller
     {
         $platformNumber = session()->get('lifecycle_platform_invoice', 'UNKNOWN');
 
-        DB::transaction(fn () => $invoice->update(['status' => 'paid', 'paid_at' => now()]));
+        try {
+            DB::transaction(fn () => $invoice->update(['status' => 'paid', 'paid_at' => now()]));
+        } catch (\Throwable $e) {
+            Log::error('Lifecycle confirmAndRestore transaction failed', [
+                'invoice' => $invoice->invoice_number,
+                'error'   => $e->getMessage(),
+            ]);
+
+            return redirect('/')->with('error', 'خطا در ثبت پرداخت. لطفاً با پشتیبانی تماس بگیرید.');
+        }
 
         $ok = $this->platform->confirmLifecycleRestore($platformNumber, $refId);
 

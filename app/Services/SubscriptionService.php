@@ -70,11 +70,21 @@ class SubscriptionService
                 'price' => $plan->price,
             ]);
 
-            $this->notifySubscribed($user, $plan, $sub);
-            $this->createActivationTicket($user, $plan, $sub);
-
             return $sub;
         });
+
+        // اعلان و تیکت فعال‌سازی خارج از transaction تا خطای SMS/تیکت تراکنش را Roll ننماید
+        try {
+            $this->notifySubscribed($user, $plan, $subscription);
+        } catch (\Throwable $e) {
+            Log::warning('SubscriptionService: notifySubscribed failed outside transaction', ['error' => $e->getMessage()]);
+        }
+
+        try {
+            $this->createActivationTicket($user, $plan, $subscription);
+        } catch (\Throwable $e) {
+            Log::warning('SubscriptionService: createActivationTicket failed outside transaction', ['error' => $e->getMessage()]);
+        }
 
         // کسب امتیاز بعد از فعال‌سازی (خارج از transaction)
         try {
