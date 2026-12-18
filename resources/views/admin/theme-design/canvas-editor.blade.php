@@ -2744,6 +2744,7 @@ function canvasEditor() {
         // before a newer render must never replace the newer DOM.
         propRenderSeq: {},
         pendingColumnWidthsMessage: null,
+        iframeReadyTimer: null,
         columnWidthInputTimer: null,
         columnWidthHistoryTimer: null,
         columnWidthHistoryPending: false,
@@ -4232,6 +4233,10 @@ function canvasEditor() {
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'Accept': 'application/json' },
                     body: JSON.stringify({ block: blockPayload })
                 });
+                if (!r.ok) {
+                    console.error('[Canvas] renderBlock HTTP error:', r.status);
+                    return;
+                }
                 const d = await r.json();
                 // A slow reply for an older value must not overwrite a newer
                 // edit (column widths made this visible as a 50/50 flash
@@ -4241,7 +4246,9 @@ function canvasEditor() {
                 const current = path ? this.getBlockByPath(path) : null;
                 if (!current) return;
                 if (d.html) this.sendToIframe({ action: 'updateBlock', blockId, html: d.html });
-            } catch (_) {}
+            } catch (err) {
+                console.error('[Canvas] pushPropUpdate error:', err);
+            }
         },
 
         // ── Page Management ────────────────────────────────────
@@ -4562,6 +4569,8 @@ function canvasEditor() {
         },
 
         reloadIframe() {
+            clearTimeout(this.iframeReadyTimer);
+            this.iframeReadyTimer = null;
             this.iframeLoading  = true;
             this.iframeReady    = false;
             this.iframeTimestamp = Date.now();
@@ -4577,11 +4586,44 @@ function canvasEditor() {
                 // location.origin instead of '*' means the message is never
                 // delivered if the iframe has somehow navigated away to a
                 // different origin.
-                try { ThemeCanvasRuntime.post(iframe.contentWindow, msg.action, Object.fromEntries(Object.entries(msg).filter(([key]) => key !== 'action'))); } catch (_) {}
+                try { ThemeCanvasRuntime.post(iframe.contentWindow, msg.action, Object.fromEntries(Object.entries(msg).filter(([key]) => key !== 'action'))); } catch (err) { console.error('[Canvas] sendToIframe error:', err); }
             }
         },
 
-        onIframeLoad() { setTimeout(() => { this.iframeLoading = false; }, 150); },
+        applyIframeReady() {
+            if (this.iframeReady) return;
+            clearTimeout(this.iframeReadyTimer);
+            this.iframeReady   = true;
+            this.iframeLoading = false;
+            if (this.selectedBlock) this.sendToIframe({ action: 'select', blockId: this.selectedBlock.id });
+            // A width edit made while the preview was booting is applied
+            // before the first render request so the row never flashes back
+            // to its stored layout.
+            if (this.pendingColumnWidthsMessage) {
+                this.sendToIframe(this.pendingColumnWidthsMessage);
+                this.pendingColumnWidthsMessage = null;
+            }
+            // Phase 4B.6 — flush a prop edit queued while the iframe was
+            // still booting (see pushPropUpdate).
+            if (this.pendingPropUpdate) {
+                this.pendingPropUpdate = false;
+                this.pushPropUpdate();
+            }
+        },
+
+        onIframeLoad() {
+            setTimeout(() => { this.iframeLoading = false; }, 150);
+            // The preview posts `ready` itself, but that message can be lost
+            // (a block script throwing before the final notifyParent — every
+            // live edit then queued in pendingPropUpdate forever). The load
+            // event is the transport-level guarantee that the preview
+            // document finished: if `ready` has not arrived shortly after,
+            // treat the iframe as ready and flush the queued edit.
+            clearTimeout(this.iframeReadyTimer);
+            if (!this.iframeReady) {
+                this.iframeReadyTimer = setTimeout(() => this.applyIframeReady(), 700);
+            }
+        },
 
         async handleIframeMessage(e) {
             // Phase 3C: only ever trust messages from this app's own origin
@@ -4592,22 +4634,7 @@ function canvasEditor() {
             if (!ThemeCanvasRuntime.valid(d, 'to-editor')) return;
             switch (d.action) {
                 case 'ready':
-                    this.iframeReady   = true;
-                    this.iframeLoading = false;
-                    if (this.selectedBlock) this.sendToIframe({ action: 'select', blockId: this.selectedBlock.id });
-                    // A width edit made while the preview was booting is
-                    // applied before the first render request so the row
-                    // never flashes back to its stored layout.
-                    if (this.pendingColumnWidthsMessage) {
-                        this.sendToIframe(this.pendingColumnWidthsMessage);
-                        this.pendingColumnWidthsMessage = null;
-                    }
-                    // Phase 4B.6 — flush a prop edit queued while the iframe
-                    // was still booting (see pushPropUpdate).
-                    if (this.pendingPropUpdate) {
-                        this.pendingPropUpdate = false;
-                        this.pushPropUpdate();
-                    }
+                    this.applyIframeReady();
                     break;
                 case 'iframeHeight':
                     const iframe = this.getIframe();

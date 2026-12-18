@@ -155,8 +155,17 @@ class ThemeRuntimeDocument
         ];
     }
 
-    /** @param array<string,array<string,mixed>> $resolvedBindings */
-    private function prepareRenderer(array $themeData, bool $editorMode, array $resolvedBindings = []): array
+    /**
+     * The one renderer-context builder every canvas path shares. The full
+     * preview (build()) and the per-block live-update endpoint must hand the
+     * renderer the same context, or a re-rendered header/footer differs from
+     * what the iframe first rendered (menus, logo, site name, locale,
+     * data bindings). Public so the live-update endpoint can reuse it.
+     *
+     * @param array<string,array<string,mixed>> $resolvedBindings
+     * @return array<string,mixed>
+     */
+    public function prepareRenderer(array $themeData, bool $editorMode, array $resolvedBindings = []): array
     {
         $styles = is_array($themeData['global_styles'] ?? null) ? $themeData['global_styles'] : [];
         $context = [
@@ -201,6 +210,23 @@ class ThemeRuntimeDocument
         $this->renderer->setContext($context);
 
         return $context;
+    }
+
+    /**
+     * Prepare this document's renderer for one block re-render (canvas live
+     * edit) with the exact context build() gives the iframe's first render:
+     * same mode, theme data, menus, logo, site name, locale and data fetcher.
+     * Returns the prepared renderer so the caller renders with this instance
+     * rather than a separately resolved one.
+     *
+     * @param array<string,mixed> $block
+     */
+    public function prepareBlockRender(array $themeData, array $block): ThemeCanvasRenderer
+    {
+        $resolvedBindings = $this->dataBindings->resolveBlockLists([$block]);
+        $this->prepareRenderer($themeData, true, $resolvedBindings);
+
+        return $this->renderer;
     }
 
     /** @return array<string, list<string>> */

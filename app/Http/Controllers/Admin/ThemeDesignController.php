@@ -1858,22 +1858,18 @@ class ThemeDesignController extends Controller
             unset($blockData['data']);
         }
 
-        /** @var \App\Services\ThemeCanvas\ThemeCanvasRenderer $renderer */
-        $renderer = app(\App\Services\ThemeCanvas\ThemeCanvasRenderer::class);
-        $bindings = app(\App\Services\ThemeCanvas\DataBinding\ThemeDataBindingRegistry::class)
-            ->resolveBlockLists([$blockData]);
-        $context = [
-            'editor_mode' => true,
-            'theme_bindings' => $bindings,
-        ];
-        if (view()->exists('components.site-brand')) {
-            $context['site_logo_html'] = view('components.site-brand', [
-                'class' => 'tb-nav-header-logo',
-                'anim' => $blockData['props']['logo_animation'] ?? null,
-                'animDur' => isset($blockData['props']['logo_animation_duration']) ? $blockData['props']['logo_animation_duration'] . 's' : null,
-            ])->render();
+        $raw = Setting::get('canvas_draft_data') ?: Setting::get('active_canvas_theme_data');
+        $themeData = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($themeData)) {
+            $themeData = [];
         }
-        $renderer->setContext($context);
+
+        // The iframe's first render (canvasLivePreview → ThemeRuntimeDocument)
+        // and every live per-block update must share one renderer context, or
+        // a re-rendered header/footer loses its menus, logo, site name, locale
+        // and data bindings. prepareBlockRender() is that shared context.
+        $document = $this->runtimeDocument->forMode(ThemeRuntimeDocument::MODE_EDITOR);
+        $renderer = $document->prepareBlockRender($themeData, $blockData);
 
         return response()->json(['html' => $renderer->renderBlock($blockData)]);
     }

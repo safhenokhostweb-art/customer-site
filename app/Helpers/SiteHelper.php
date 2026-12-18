@@ -85,6 +85,10 @@ class SiteHelper
      */
     public static function moduleEnabled(string $key): bool
     {
+        if ($key === 'advanced_search' && (self::shopEnabled() || self::blogEnabled())) {
+            return true;
+        }
+
         return self::moduleEnabledFromLicenseOrConfig($key);
     }
 
