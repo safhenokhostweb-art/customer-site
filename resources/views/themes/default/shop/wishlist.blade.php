@@ -48,7 +48,8 @@
             @foreach($items as $wi)
                 @php
                     $p = $wi->product;
-                    $img = $p?->thumbnail_url ?? $p?->image_url ?? $p?->cover_url ?? null;
+                    $rawImg = $p?->image ?? $p?->thumbnail ?? $p?->featured_image ?? null;
+                    $img = $rawImg ? \App\Helpers\ImageHelper::url($rawImg) : null;
                 @endphp
                 @if($p)
                     <article class="wl-card">
