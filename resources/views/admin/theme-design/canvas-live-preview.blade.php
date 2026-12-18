@@ -329,7 +329,7 @@ body.tb-drag-active .tb-drop-zone {
                     blockId: state.selectedBlockId || blockId,
                     logicalGroup: logicalGroup,
                     logicalIndex: Number.isInteger(logicalIndex) ? logicalIndex : null
-                });
+                }, focusPayload || {}));
             }
         }
     }
