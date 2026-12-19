@@ -3259,18 +3259,29 @@ function canvasEditor() {
                     });
                 }
 
-                // When re-inserting the same header template, preserve all customer-customized
-                // properties and only backfill missing/empty keys from the preset.
+                var prevPreset = (target.props._preset_snapshot && typeof target.props._preset_snapshot === 'object')
+                    ? target.props._preset_snapshot
+                    : null;
+
+                // Apply updated SaaS preset props while preserving customer content keys
+                // and local style overrides when the SaaS preset itself did not change that key.
                 Object.keys(presetProps).forEach(function(propKey) {
                     if (contentKeys[propKey]) return;
-                    if (isSamePreset || savedSnap) {
+                    if (prevPreset) {
+                        var presetChanged = JSON.stringify(presetProps[propKey]) !== JSON.stringify(prevPreset[propKey]);
                         var existing = target.props[propKey];
-                        if (existing !== undefined && existing !== null && existing !== '') {
+                        var customerCustomized = existing !== undefined && existing !== null && existing !== ''
+                            && JSON.stringify(existing) !== JSON.stringify(prevPreset[propKey]);
+                        if (!presetChanged && customerCustomized) {
                             return;
                         }
                     }
                     target.props[propKey] = presetProps[propKey];
                 });
+
+                try {
+                    target.props._preset_snapshot = JSON.parse(JSON.stringify(presetProps));
+                } catch (_) {}
 
                 // Preserve the preset's skin (header_skin) and mark with _preset_slug.
                 // Sanobar Net presets carry the canonical skin itself, so the
@@ -3279,6 +3290,7 @@ function canvasEditor() {
                     target.props.header_skin = presetProps.header_skin;
                 }
                 target.props._preset_slug = preset.slug;
+                this.saveHeaderSkinSnapshot(target.props);
                 
                 this.schedulePropUpdate();
                 this.showToast('پیش‌تنظیم هدر «' + preset.title + '» اعمال شد', 'success');
