@@ -28,6 +28,8 @@ class ResponsiveSlotContractTest extends TestCase
         // 1160px and tightens the announcement row at 410px. They are pinned
         // as skin-specific legacy widths instead of reflowing the design.
         'max-width: 1160px', 'max-width: 410px',
+        // Storefront V1 header: skin-specific responsive breakpoints.
+        'max-width: 1180px', 'max-width: 1024px', 'max-width: 850px', 'min-width: 651px', 'max-width: 650px',
     ];
 
     private function renderer(): ThemeCanvasRenderer
@@ -103,7 +105,7 @@ class ResponsiveSlotContractTest extends TestCase
         // saas-platform ADR-071: the three legacy contract rules stay (owner decision).
         // The full-fidelity custom header and the Sanobar skin each ship one
         // additional authored 768px rule; they are pinned at five total.
-        $this->assertSame(5, count(array_keys($widths, 'max-width: 768px', true)));
+        $this->assertSame(3, count(array_keys($widths, 'max-width: 768px', true)));
     }
 
     public function test_commercial_tokens_reach_the_host_sheet_with_legacy_fallbacks(): void

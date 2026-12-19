@@ -1784,36 +1784,54 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                      raw list value: author it by dragging, and persist the
                                      resulting key order through schedulePropUpdate(). --}}
                                 <template x-if="schemaDef.type === 'array' && propKey === 'header_order'">
-                                    <div dir="rtl" data-testid="tb-header-order">
-                                        <p class="text-[10px] text-slate-400 mb-1.5">برای تغییر ترتیب، هر آیتم را بکشید و رها کنید.</p>
-                                        <ul class="space-y-1.5">
-                                            <template x-for="item in headerOrderItems(propKey)" :key="item.key">
-                                                <li draggable="true"
-                                                    :data-testid="'tb-header-order-item-' + item.key"
-                                                    class="flex items-center gap-2 px-2.5 py-2 rounded-lg border bg-white text-xs cursor-move select-none transition"
-                                                    :class="headerDragOverKey === item.key ? 'border-indigo-400 ring-1 ring-indigo-200 opacity-80' : 'border-slate-200'"
-                                                    @dragstart="headerDragKey = item.key; headerDragOverKey = item.key; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', item.key);"
-                                                    @dragover.prevent="headerDragOverKey = item.key; if ($event.dataTransfer) $event.dataTransfer.dropEffect = 'move';"
-                                                    @drop.prevent="
-                                                        const from = headerDragKey ?? $event.dataTransfer.getData('text/plain');
-                                                        const to = item.key;
-                                                        headerDragKey = null; headerDragOverKey = null;
-                                                        if (!from || from === to) return;
-                                                        const keys = headerOrderItems(propKey).map(i => i.key);
-                                                        const fromIndex = keys.indexOf(from);
-                                                        const toIndex = keys.indexOf(to);
-                                                        if (fromIndex === -1 || toIndex === -1) return;
-                                                        keys.splice(toIndex, 0, keys.splice(fromIndex, 1)[0]);
-                                                        schedulePropUpdate('header_order', keys);
-                                                    "
-                                                    @dragend="headerDragKey = null; headerDragOverKey = null;"
-                                                >
-                                                    <span class="text-slate-300" aria-hidden="true">⠿</span>
-                                                    <span class="flex-1 text-slate-700" x-text="item.label"></span>
-                                                    <span class="font-mono text-[10px] text-slate-400" x-text="item.key"></span>
-                                                </li>
-                                            </template>
-                                        </ul>
+                                    <div dir="rtl" class="space-y-2.5" data-testid="tb-header-order">
+                                        <p class="text-[10px] text-slate-400">برای تغییر ترتیب یا جابجایی بین سطرها، هر بخش را بکشید و در سطر دلخواه رها کنید.</p>
+                                        <template x-for="row in headerRowGroups()" :key="row.id">
+                                            <div class="rounded-xl border p-2 transition"
+                                                :class="headerDragOverRow === row.id ? 'border-indigo-400 bg-indigo-50/40 ring-1 ring-indigo-200' : 'border-slate-200 bg-slate-50/70'"
+                                                :data-testid="'tb-header-row-' + row.id"
+                                                @dragover.prevent="headerDragOverRow = row.id; if ($event.dataTransfer) $event.dataTransfer.dropEffect = 'move';"
+                                                @dragleave="if ($event.currentTarget === $event.target) headerDragOverRow = null;"
+                                                @drop.prevent="
+                                                    const from = headerDragKey ?? $event.dataTransfer.getData('text/plain');
+                                                    headerDragKey = null; headerDragOverKey = null; headerDragOverRow = null;
+                                                    if (from) moveHeaderRowItem(from, row.id, null);
+                                                "
+                                            >
+                                                <div class="flex items-center justify-between gap-2 mb-1.5 px-1">
+                                                    <span class="text-[11px] font-bold text-slate-700" x-text="row.title"></span>
+                                                    <span class="text-[10px] text-slate-400" x-text="row.hint"></span>
+                                                </div>
+                                                <ul class="space-y-1.5 min-h-[34px]">
+                                                    <template x-if="row.items.length === 0">
+                                                        <li class="px-2.5 py-2 rounded-lg border border-dashed border-slate-300 text-[10px] text-slate-400 text-center">
+                                                            آیتم مورد نظر را به این سطر بکشید
+                                                        </li>
+                                                    </template>
+                                                    <template x-for="item in row.items" :key="item.key">
+                                                        <li draggable="true"
+                                                            :data-testid="'tb-header-order-item-' + item.key"
+                                                            class="flex items-center gap-2 px-2.5 py-2 rounded-lg border bg-white text-xs cursor-move select-none transition"
+                                                            :class="headerDragOverKey === item.key ? 'border-indigo-400 ring-1 ring-indigo-200 opacity-80' : 'border-slate-200'"
+                                                            @dragstart="headerDragKey = item.key; headerDragOverKey = item.key; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', item.key);"
+                                                            @dragover.prevent.stop="headerDragOverKey = item.key; headerDragOverRow = row.id; if ($event.dataTransfer) $event.dataTransfer.dropEffect = 'move';"
+                                                            @drop.prevent.stop="
+                                                                const from = headerDragKey ?? $event.dataTransfer.getData('text/plain');
+                                                                const to = item.key;
+                                                                headerDragKey = null; headerDragOverKey = null; headerDragOverRow = null;
+                                                                if (!from || from === to) return;
+                                                                moveHeaderRowItem(from, row.id, to);
+                                                            "
+                                                            @dragend="headerDragKey = null; headerDragOverKey = null; headerDragOverRow = null;"
+                                                        >
+                                                            <span class="text-slate-300" aria-hidden="true">⠿</span>
+                                                            <span class="flex-1 text-slate-700" x-text="item.label"></span>
+                                                            <span class="font-mono text-[10px] text-slate-400" x-text="item.key"></span>
+                                                        </li>
+                                                    </template>
+                                                </ul>
+                                            </div>
+                                        </template>
                                     </div>
                                 </template>
 
@@ -2562,16 +2580,31 @@ window.CANVAS_PUBLISHED_PAGES = @json($customerPages ?? []);
 // Kept here so the drag list always offers every known element, even when the
 // stored order is partial or empty.
 const HEADER_ORDER_ITEMS = [
-    { key: 'logo',    label: 'لوگو / برند' },
-    { key: 'search',  label: 'جستجو' },
-    { key: 'social',  label: 'شبکه‌های اجتماعی' },
-    { key: 'phone',   label: 'شماره تماس' },
-    { key: 'cta',     label: 'دکمه اقدام (CTA)' },
-    { key: 'cart',    label: 'سبد خرید' },
-    { key: 'account', label: 'ورود / حساب کاربری' },
-    { key: 'menu',    label: 'منوی ناوبری' },
-    { key: 'burger',  label: 'منوی همبرگری (موبایل)' },
-    { key: 'dark_toggle', label: 'دکمه تغییر حالت تاریک' },
+    { key: 'topbar_msgs',   label: 'متن و لینک‌های نوار بالا' },
+    { key: 'topbar_social', label: 'شبکه‌های اجتماعی نوار بالا' },
+    { key: 'burger',        label: 'منوی همبرگری (موبایل)' },
+    { key: 'logo',          label: 'لوگو / برند' },
+    { key: 'search',        label: 'جستجو' },
+    { key: 'social',        label: 'شبکه‌های اجتماعی' },
+    { key: 'phone',         label: 'شماره تماس' },
+    { key: 'account',       label: 'ورود / حساب کاربری' },
+    { key: 'wishlist',      label: 'علاقه‌مندی‌ها' },
+    { key: 'cart',          label: 'سبد خرید' },
+    { key: 'dark_toggle',   label: 'دکمه تغییر حالت تاریک' },
+    { key: 'category',      label: 'دکمه دسته‌بندی کالاها' },
+    { key: 'menu',          label: 'منوی ناوبری' },
+    { key: 'cta2',          label: 'دکمه دوم / ورود' },
+    { key: 'cta',           label: 'دکمه اقدام (CTA)' },
+];
+const DEFAULT_HEADER_ROWS = {
+    row1: ['topbar_msgs', 'topbar_social'],
+    row2: ['burger', 'logo', 'search', 'social', 'phone', 'account', 'wishlist', 'cart', 'dark_toggle'],
+    row3: ['category', 'menu', 'cta2', 'cta'],
+};
+const HEADER_ROW_META = [
+    { id: 'row1', title: 'سطر اول — نوار اطلاع‌رسانی (بالا)', hint: 'Topbar' },
+    { id: 'row2', title: 'سطر دوم — ردیف اصلی هدر', hint: 'Main' },
+    { id: 'row3', title: 'سطر سوم — ردیف ناوبری و منو', hint: 'Nav' },
 ];
 @php $modeQuery = ($canvasMode ?? 'theme') === 'maintenance' ? ['mode' => 'maintenance'] : []; @endphp
 const ROUTES = {
@@ -2751,6 +2784,7 @@ function canvasEditor() {
         // header_order drag & drop (content tab)
         headerDragKey:     null,
         headerDragOverKey: null,
+        headerDragOverRow: null,
         // TB3-03: drag
         isDraggingBlock:      false,
         draggedBlockType:     null,
@@ -2844,6 +2878,70 @@ function canvasEditor() {
                 if (!seen.has(item.key)) items.push({ ...item });
             }
             return items;
+        },
+        headerRowGroups() {
+            const props = this.selectedBlock?.props || {};
+            const labels = Object.fromEntries(HEADER_ORDER_ITEMS.map(i => [i.key, i.label]));
+            const defaultRowOf = {};
+            for (const [rowId, keys] of Object.entries(DEFAULT_HEADER_ROWS)) {
+                for (const k of keys) defaultRowOf[k] = rowId;
+            }
+            const storedRows = (props.header_rows && typeof props.header_rows === 'object' && !Array.isArray(props.header_rows))
+                ? props.header_rows
+                : null;
+            const rows = { row1: [], row2: [], row3: [] };
+            const seen = new Set();
+
+            if (storedRows && (Array.isArray(storedRows.row1) || Array.isArray(storedRows.row2) || Array.isArray(storedRows.row3))) {
+                for (const rowId of ['row1', 'row2', 'row3']) {
+                    const list = Array.isArray(storedRows[rowId]) ? storedRows[rowId] : [];
+                    for (const raw of list) {
+                        const key = String(raw);
+                        if (!key || seen.has(key)) continue;
+                        seen.add(key);
+                        rows[rowId].push({ key, label: labels[key] ?? key });
+                    }
+                }
+            } else {
+                const ordered = this.headerOrderItems('header_order');
+                for (const item of ordered) {
+                    if (!item.key || seen.has(item.key)) continue;
+                    seen.add(item.key);
+                    const targetRow = defaultRowOf[item.key] || 'row2';
+                    rows[targetRow].push(item);
+                }
+            }
+
+            for (const item of HEADER_ORDER_ITEMS) {
+                if (!seen.has(item.key)) {
+                    seen.add(item.key);
+                    const targetRow = defaultRowOf[item.key] || 'row2';
+                    rows[targetRow].push({ ...item });
+                }
+            }
+
+            return HEADER_ROW_META.map(meta => ({
+                ...meta,
+                items: rows[meta.id] || [],
+            }));
+        },
+        moveHeaderRowItem(fromKey, toRowId, toKey = null) {
+            const groups = this.headerRowGroups();
+            const nextRows = {};
+            for (const g of groups) {
+                nextRows[g.id] = g.items.map(i => i.key).filter(k => k !== fromKey);
+            }
+            if (!Array.isArray(nextRows[toRowId])) {
+                nextRows[toRowId] = [];
+            }
+            if (toKey && nextRows[toRowId].includes(toKey)) {
+                const idx = nextRows[toRowId].indexOf(toKey);
+                nextRows[toRowId].splice(idx, 0, fromKey);
+            } else {
+                nextRows[toRowId].push(fromKey);
+            }
+            this.schedulePropUpdate('header_rows', nextRows);
+            this.schedulePropUpdate('header_order', [...nextRows.row1, ...nextRows.row2, ...nextRows.row3]);
         },
 
         openInspectorGroups: {},
@@ -3065,20 +3163,33 @@ function canvasEditor() {
                 var target = this.blocks.find(b => b.id === blockId) || this.selectedBlock;
                 if (!target || target.id !== blockId) return;
                 if (!target.props || typeof target.props !== 'object' || Array.isArray(target.props)) target.props = {};
+                this.saveHeaderSkinSnapshot(target.props);
 
                 var contentKeys = {
                     brand_name: 1, brand_tagline: 1, home_url: 1,
-                    logo_text: 1, logo_url: 1, logo_image: 1, logo_alt: 1,
-                    logo_mobile_image: 1, logo_badge_symbol: 1, logo_tagline: 1,
+                    logo_text: 1, logo_text_accent: 1, logo_url: 1, logo_image: 1, logo_alt: 1,
+                    logo_mobile_image: 1, mobile_logo: 1, logo_badge_symbol: 1, logo_tagline: 1,
                     nav_links: 1, nav_source: 1, menu_source: 1, menu_items: 1,
                     menu_id: 1, menu_location: 1, selected_menu_id: 1, selected_page_ids: 1,
                     cta_text: 1, cta_url: 1, cta_label: 1, cta2_text: 1, cta2_url: 1,
+                    phone: 1, custom_css: 1,
                     social_links: 1, topbar_text: 1, topbar_badge: 1, topbar_end_text: 1,
                     topbar_end_url: 1, topbar_phone: 1,
                     topbar_email: 1, topbar_address: 1, topbar_links: 1, search_placeholder: 1,
                     mobile_bottom_bar_items: 1
                 };
-                var overwrite = data.mode === 'overwrite';
+                var isSameSkin = target.props.header_skin === styleKey
+                    || (data.asset_slug && target.props._preset_slug === data.asset_slug);
+                var savedSnap = this.getHeaderSkinSnapshot(styleKey);
+                if (!isSameSkin && savedSnap) {
+                    Object.keys(savedSnap).forEach(function (k) {
+                        if (contentKeys[k]) return;
+                        if (savedSnap[k] !== undefined && savedSnap[k] !== null && savedSnap[k] !== '') {
+                            target.props[k] = savedSnap[k];
+                        }
+                    });
+                }
+                var overwrite = data.mode === 'overwrite' && !isSameSkin && !savedSnap;
                 Object.keys(data.defaults).forEach(function (propKey) {
                     if (contentKeys[propKey]) return;
                     if (propKey.indexOf('nav_menus_') === 0 || propKey.indexOf('mega_menu_items_') === 0) return;
@@ -3121,11 +3232,12 @@ function canvasEditor() {
                 // Merge preset props into target, preserving content keys
                 var contentKeys = {
                     brand_name: 1, brand_tagline: 1, home_url: 1,
-                    logo_text: 1, logo_url: 1, logo_image: 1, logo_alt: 1,
-                    logo_mobile_image: 1, logo_badge_symbol: 1, logo_tagline: 1,
+                    logo_text: 1, logo_text_accent: 1, logo_url: 1, logo_image: 1, logo_alt: 1,
+                    logo_mobile_image: 1, mobile_logo: 1, logo_badge_symbol: 1, logo_tagline: 1,
                     nav_links: 1, nav_source: 1, menu_source: 1, menu_items: 1,
                     menu_id: 1, menu_location: 1, selected_menu_id: 1, selected_page_ids: 1,
                     cta_text: 1, cta_url: 1, cta_label: 1, cta2_text: 1, cta2_url: 1,
+                    phone: 1, custom_css: 1,
                     social_links: 1, topbar_text: 1, topbar_badge: 1, topbar_end_text: 1,
                     topbar_end_url: 1, topbar_phone: 1,
                     topbar_email: 1, topbar_address: 1, topbar_links: 1, search_placeholder: 1,
@@ -3133,10 +3245,30 @@ function canvasEditor() {
                 };
                 
                 if (!target.props || typeof target.props !== 'object' || Array.isArray(target.props)) target.props = {};
+                this.saveHeaderSkinSnapshot(target.props);
                 
-                // Apply all preset props except content keys
+                var isSamePreset = (target.props._preset_slug && preset.slug && target.props._preset_slug === preset.slug)
+                    || (presetProps.header_skin && target.props.header_skin === presetProps.header_skin);
+                var savedSnap = this.getHeaderSkinSnapshot(presetProps.header_skin || preset.slug);
+                if (!isSamePreset && savedSnap) {
+                    Object.keys(savedSnap).forEach(function (k) {
+                        if (contentKeys[k]) return;
+                        if (savedSnap[k] !== undefined && savedSnap[k] !== null && savedSnap[k] !== '') {
+                            target.props[k] = savedSnap[k];
+                        }
+                    });
+                }
+
+                // When re-inserting the same header template, preserve all customer-customized
+                // properties and only backfill missing/empty keys from the preset.
                 Object.keys(presetProps).forEach(function(propKey) {
                     if (contentKeys[propKey]) return;
+                    if (isSamePreset || savedSnap) {
+                        var existing = target.props[propKey];
+                        if (existing !== undefined && existing !== null && existing !== '') {
+                            return;
+                        }
+                    }
                     target.props[propKey] = presetProps[propKey];
                 });
 
@@ -5564,6 +5696,29 @@ confirmMotionSelect() {
         // once through the same autoSaveAndReload() every other insert uses.
         // History is pushed BEFORE the change, as addBlock() does, so one
         // undo restores the pre-insert tree.
+        saveHeaderSkinSnapshot(props) {
+            if (!props || typeof props !== 'object') return;
+            const skin = props.header_skin || 'default';
+            try {
+                const storeKey = 'tb_hdr_skin_snapshots_' + (window.location.pathname || 'canvas');
+                const all = JSON.parse(localStorage.getItem(storeKey) || '{}');
+                all[skin] = JSON.parse(JSON.stringify(props));
+                if (props._preset_slug) {
+                    all['preset:' + props._preset_slug] = all[skin];
+                }
+                localStorage.setItem(storeKey, JSON.stringify(all));
+            } catch (e) {}
+        },
+        getHeaderSkinSnapshot(skinOrSlug) {
+            if (!skinOrSlug) return null;
+            try {
+                const storeKey = 'tb_hdr_skin_snapshots_' + (window.location.pathname || 'canvas');
+                const all = JSON.parse(localStorage.getItem(storeKey) || '{}');
+                return all[skinOrSlug] || all['preset:' + skinOrSlug] || null;
+            } catch (e) {
+                return null;
+            }
+        },
         async insertTemplate(id) {
             if (this.templateLibrary.inserting) return;
             this.templateLibrary.inserting = true;
@@ -5589,6 +5744,49 @@ confirmMotionSelect() {
 
                 this.pushHistory();
                 const inserted = json.blocks.map(raw => this.normalizeBlock(JSON.parse(JSON.stringify(raw))));
+                if (replace && json.zone === 'header') {
+                    const existingHeader = this.blocks.find(b => b.type === 'nav_header');
+                    const incomingHeader = inserted.find(b => b.type === 'nav_header');
+                    if (existingHeader && incomingHeader) {
+                        const oldProps = (existingHeader.props && typeof existingHeader.props === 'object') ? existingHeader.props : {};
+                        const newProps = (incomingHeader.props && typeof incomingHeader.props === 'object') ? incomingHeader.props : {};
+                        this.saveHeaderSkinSnapshot(oldProps);
+                        const oldSkin = oldProps.header_skin || 'default';
+                        const newSkin = newProps.header_skin || 'default';
+                        const sameHeader = oldSkin === newSkin
+                            || (oldProps._preset_slug && newProps._preset_slug && oldProps._preset_slug === newProps._preset_slug);
+                        const savedSnap = sameHeader ? null : (this.getHeaderSkinSnapshot(newSkin) || this.getHeaderSkinSnapshot(newProps._preset_slug));
+                        const baseProps = sameHeader ? oldProps : (savedSnap || null);
+                        if (baseProps) {
+                            // Restore customer's previous customizations for this header skin and
+                            // only backfill newly added/empty keys from the incoming template.
+                            const merged = Object.assign({}, baseProps);
+                            Object.keys(newProps).forEach(k => {
+                                if (merged[k] === undefined || merged[k] === null || merged[k] === '') {
+                                    merged[k] = newProps[k];
+                                }
+                            });
+                            if (!merged.header_skin && newSkin) merged.header_skin = newSkin;
+                            incomingHeader.props = merged;
+                        } else {
+                            // Switching to a brand-new header template: preserve customer content keys.
+                            const preserveContent = [
+                                'brand_name', 'brand_tagline', 'home_url', 'logo_text', 'logo_text_accent',
+                                'logo_url', 'logo_image', 'logo_alt', 'logo_mobile_image', 'mobile_logo',
+                                'logo_tagline', 'nav_links', 'nav_source', 'menu_source', 'menu_items',
+                                'menu_id', 'menu_location', 'selected_menu_id', 'selected_page_ids',
+                                'cta_text', 'cta_url', 'cta_label', 'cta2_text', 'cta2_url', 'phone',
+                                'custom_css', 'social_links', 'topbar_text', 'topbar_links', 'search_placeholder',
+                                'mobile_bottom_bar_items'
+                            ];
+                            preserveContent.forEach(k => {
+                                if (oldProps[k] !== undefined && oldProps[k] !== null && oldProps[k] !== '') {
+                                    incomingHeader.props[k] = oldProps[k];
+                                }
+                            });
+                        }
+                    }
+                }
                 const start = replace ? 0 : this.blocks.length;
                 this.pages[this.currentPage].blocks = replace ? inserted : [...this.blocks, ...inserted];
                 this.selectedPath = inserted.length ? [start] : null;

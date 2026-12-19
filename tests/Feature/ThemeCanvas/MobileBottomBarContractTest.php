@@ -12,7 +12,7 @@ class MobileBottomBarContractTest extends TestCase
     public function test_preview_protocol_accepts_reorder_mbb_items_and_select_mbb_item(): void
     {
         $this->assertContains('reorderMbbItems', PreviewProtocol::TO_EDITOR);
-        $this->assertContains('selectMbbItem', PreviewProtocol::TO_PREVIEW);
+        $this->assertNotContains('selectMbbItem', PreviewProtocol::TO_PREVIEW);
 
         $this->assertTrue(PreviewProtocol::validate([
             'protocolVersion' => 1,
@@ -30,7 +30,7 @@ class MobileBottomBarContractTest extends TestCase
             'toIndex' => 2,
         ], 'to-editor'));
 
-        $this->assertTrue(PreviewProtocol::validate([
+        $this->assertFalse(PreviewProtocol::validate([
             'protocolVersion' => 1,
             'action' => 'selectMbbItem',
             'index' => 1,

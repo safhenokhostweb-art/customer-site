@@ -721,6 +721,7 @@ class BlockRenderer extends \SaaSPlatform\ThemeRuntime\BlockRenderer
             'suggest' => $suggest,
             'cart' => $cart,
             'wishlist' => ['count' => $wishlistCount],
+            'auth' => ['logged_in' => auth()->check()],
         ];
     }
 
