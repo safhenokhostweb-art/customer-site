@@ -124,5 +124,7 @@ class ResponsiveSlotContractTest extends TestCase
         $this->assertStringContainsString('.tb-nav-header--storefront-v1 .tb-nav-header-links.tb-sfv1-drawer .tb-sfv1-drawer-card', $css);
         $this->assertStringContainsString('tbCartIconShake', $css);
         $this->assertStringContainsString('data-tb-icon-motion="shake"', $css);
+        $this->assertStringContainsString('.tb-sfv1-topbar-inner--align-start', $css);
+        $this->assertArrayHasKey('topbar_align', \SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema::schema());
     }
 }
