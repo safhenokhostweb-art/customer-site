@@ -116,4 +116,13 @@ class ResponsiveSlotContractTest extends TestCase
         $this->assertStringContainsString('var(--tb-border-strong, #d1d5db)', $css);
         $this->assertStringContainsString('var(--tb-backdrop, rgba(15, 23, 42, 0.55))', $css);
     }
+
+    public function test_storefront_v1_drawer_cards_and_cart_icon_motion_reach_host_sheets(): void
+    {
+        $css = $this->sheets();
+
+        $this->assertStringContainsString('.tb-nav-header--storefront-v1 .tb-nav-header-links.tb-sfv1-drawer .tb-sfv1-drawer-card', $css);
+        $this->assertStringContainsString('tbCartIconShake', $css);
+        $this->assertStringContainsString('data-tb-icon-motion="shake"', $css);
+    }
 }
