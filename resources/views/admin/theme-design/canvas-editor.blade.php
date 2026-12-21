@@ -2773,6 +2773,8 @@ function canvasEditor() {
         iframeReady:    false,
         propUpdateTimer: null,
         pendingPropUpdate: false,
+        pendingPropBlockId: null,
+        _initialized: false,
         // Per-block render request sequence: an HTML reply that started
         // before a newer render must never replace the newer DOM.
         propRenderSeq: {},
@@ -4359,7 +4361,14 @@ function canvasEditor() {
             // header_order) so a whole replacement array is assigned through one
             // reactive update; every existing zero-argument call is unchanged.
             if (propKey && this.selectedBlock) {
+                if (!this.selectedBlock.props || typeof this.selectedBlock.props !== 'object' || Array.isArray(this.selectedBlock.props)) {
+                    this.selectedBlock.props = {};
+                }
                 this.selectedBlock.props[propKey] = value;
+            }
+            const targetBlockId = this.selectedBlock?.id ?? null;
+            if (targetBlockId) {
+                this.pendingPropBlockId = targetBlockId;
             }
             if (this.selectedBlock?.type === 'nav_header' && this.iframeReady) {
                 try {
@@ -4373,14 +4382,18 @@ function canvasEditor() {
             this.isDirty = true;
             clearTimeout(this.propUpdateTimer);
             if (immediate) {
-                this.pushPropUpdate();
+                this.pushPropUpdate(targetBlockId);
                 return;
             }
-            this.propUpdateTimer = setTimeout(() => this.pushPropUpdate(), 150);
+            this.propUpdateTimer = setTimeout(() => this.pushPropUpdate(targetBlockId), 150);
         },
 
-        async pushPropUpdate() {
-            if (!this.selectedBlock) return;
+        async pushPropUpdate(targetBlockId = null) {
+            const blockId = targetBlockId || this.pendingPropBlockId || this.selectedBlock?.id || null;
+            if (!blockId) return;
+            const path = this.findBlockPath(blockId);
+            const targetBlock = path ? this.getBlockByPath(path) : (this.selectedBlock?.id === blockId ? this.selectedBlock : null);
+            if (!targetBlock) return;
             // Phase 4B.6 — the live preview of a content-rich page takes
             // seconds to boot, and 'ready' arrives after @load. A prop edit
             // made in that window used to be SILENTLY DROPPED here (the
@@ -4389,14 +4402,16 @@ function canvasEditor() {
             // ready instead of discarding it.
             if (!this.iframeReady) {
                 this.pendingPropUpdate = true;
+                this.pendingPropBlockId = blockId;
                 return;
             }
-            const blockId = this.selectedBlock.id;
+            if (this.pendingPropBlockId === blockId) {
+                this.pendingPropBlockId = null;
+            }
             const requestId = (this.propRenderSeq[blockId] ?? 0) + 1;
             this.propRenderSeq[blockId] = requestId;
-            const snapshot = JSON.stringify(this.selectedBlock);
             try {
-                const blockPayload = JSON.parse(JSON.stringify(this.selectedBlock)); // includes .style if set
+                const blockPayload = JSON.parse(JSON.stringify(targetBlock)); // includes .style if set
                 const r = await fetch(ROUTES.renderBlock, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'Accept': 'application/json' },
@@ -4411,8 +4426,8 @@ function canvasEditor() {
                 // edit (column widths made this visible as a 50/50 flash
                 // after restoring 60/40).
                 if (this.propRenderSeq[blockId] !== requestId) return;
-                const path = this.findBlockPath(blockId);
-                const current = path ? this.getBlockByPath(path) : null;
+                const latestPath = this.findBlockPath(blockId);
+                const current = latestPath ? this.getBlockByPath(latestPath) : null;
                 if (!current) return;
                 if (d.html) this.sendToIframe({ action: 'updateBlock', blockId, html: d.html });
             } catch (err) {
@@ -4775,8 +4790,10 @@ function canvasEditor() {
             // Phase 4B.6 — flush a prop edit queued while the iframe was
             // still booting (see pushPropUpdate).
             if (this.pendingPropUpdate) {
+                const pendingId = this.pendingPropBlockId;
                 this.pendingPropUpdate = false;
-                this.pushPropUpdate();
+                this.pendingPropBlockId = null;
+                this.pushPropUpdate(pendingId);
             }
         },
 
@@ -4943,10 +4960,11 @@ function canvasEditor() {
                         this.sendToIframe({ action: 'setContainerTarget', containerId: this.dragTargetContainerId });
                     }
                     break;
-                case 'inlinePropChange':
-                    const ib = this.blocks.find(b => b.id === d.blockId);
+                case 'inlinePropChange': {
+                    const ibPath = this.findBlockPath(d.blockId);
+                    const ib = ibPath ? this.getBlockByPath(ibPath) : null;
                     if (ib && d.propKey) {
-                        if (!ib.props) ib.props = {};
+                        if (!ib.props || typeof ib.props !== 'object' || Array.isArray(ib.props)) ib.props = {};
                         ib.props[d.propKey] = d.value;
                         this.isDirty = true;
                         if (d.final) {
@@ -4955,6 +4973,7 @@ function canvasEditor() {
                         }
                     }
                     break;
+                }
                 // A completed column drag. The iframe measured the real
                 // tracks; here they become persisted author data
                 // (props.columns[i].width, percent) and the block is
@@ -5984,6 +6003,8 @@ confirmMotionSelect() {
         },
 
         init() {
+            if (this._initialized) return;
+            this._initialized = true;
             // TB3-01 + TB4: Normalize block.data → block.props, migrate legacy children locations
             Object.values(this.pages).forEach(page => {
                 if (Array.isArray(page.blocks)) page.blocks = page.blocks.map(b => this.normalizeBlock(b));
