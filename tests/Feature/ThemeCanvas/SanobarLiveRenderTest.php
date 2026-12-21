@@ -4,7 +4,9 @@ namespace Tests\Feature\ThemeCanvas;
 
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\AssetProvisioning\AssetEntitlementClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements;
 use SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema;
 use Tests\Concerns\SeedsValidLicenseWithShop;
 use Tests\TestCase;
@@ -33,8 +35,17 @@ class SanobarLiveRenderTest extends TestCase
         parent::tearDown();
     }
 
+    private function grantSanobar(): void
+    {
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(
+            SiteAssetEntitlements::make(null, [], ['header:header-sanobar-net'])
+        );
+    }
+
     public function test_incremental_render_reflects_edits_without_save(): void
     {
+        $this->grantSanobar();
         $props = SharedHeaderSchema::fullDefaultProps('header-sanobar-net');
         $props['logo_text'] = 'برند ویرایش‌شده مشتری';
         $props['topbar_text'] = 'متن اطلاعیه ویرایش‌شده';
@@ -55,6 +66,7 @@ class SanobarLiveRenderTest extends TestCase
 
     public function test_unsaved_sanobar_render_keeps_link_owner_field_and_duration(): void
     {
+        $this->grantSanobar();
         $this->actingAs(User::factory()->create(['is_admin' => true]));
 
         $block = [
@@ -99,5 +111,27 @@ class SanobarLiveRenderTest extends TestCase
                 $style
             );
         }
+    }
+
+    public function test_unentitled_site_cannot_render_sanobar_header_or_css(): void
+    {
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::none());
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $block = [
+            'id' => 'sanobar-denied',
+            'type' => 'nav_header',
+            'props' => SharedHeaderSchema::fullDefaultProps('header-sanobar-net'),
+        ];
+
+        $response = $this->actingAs($admin)->postJson(
+            route('admin.theme-design.canvas-render-block'),
+            ['block' => $block]
+        )->assertOk();
+
+        $html = (string) $response->json('html');
+        self::assertStringNotContainsString('sn-root', $html);
+        self::assertStringNotContainsString('data-sn-header-css', $html);
     }
 }

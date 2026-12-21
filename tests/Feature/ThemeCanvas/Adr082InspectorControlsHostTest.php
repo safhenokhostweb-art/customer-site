@@ -66,10 +66,9 @@ class Adr082InspectorControlsHostTest extends TestCase
     public function test_both_storefront_layouts_ship_the_header_sheet_last(): void
     {
         $header = trim((string) file_get_contents(\SaaSPlatform\ThemeRuntime\Providers\ThemeRuntimeServiceProvider::cssHeaderPath()));
-        $sanobar = trim((string) file_get_contents(\SaaSPlatform\ThemeRuntime\Providers\ThemeRuntimeServiceProvider::cssSanobarHeaderPath()));
         $blocks = trim($this->app['view']->make('theme-runtime::css.blocks')->render());
         $this->assertStringContainsString($header, $blocks, 'canvas pages: the shared block view ships the header sheet');
-        $this->assertStringEndsWith($sanobar, $blocks, 'canvas pages: the Sanobar sheet ends the header bundle');
+        $this->assertStringEndsWith($header, $blocks, 'canvas pages: the base header sheet ends the bundle (sanobar sheet is gated to entitled sites)');
         $partial = (string) file_get_contents(resource_path('views/partials/theme-canvas-style-contract.blade.php'));
         $this->assertStringContainsString("@include('theme-runtime::css.blocks')", $partial);
 

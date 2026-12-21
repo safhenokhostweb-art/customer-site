@@ -262,8 +262,8 @@ class HeaderStyleMarketplaceTest extends TestCase
         $platform->shouldNotReceive('canvasMarketplaceAssets');
 
         $entitlements = $this->mock(AssetEntitlementClient::class);
-        // Sanobar Net is a free skin: no grant needed to read its defaults.
-        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::none());
+        // Sanobar Net is gated behind `header:header-sanobar-net`.
+        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::make(null, [], ['header:header-sanobar-net']));
 
         $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.header-style-defaults'), [
             'style' => 'header-sanobar-net',
@@ -296,7 +296,7 @@ class HeaderStyleMarketplaceTest extends TestCase
         $platform->shouldReceive('canvasMarketplaceAssets')->once()->andReturn(['headers' => []]);
 
         $entitlements = $this->mock(AssetEntitlementClient::class);
-        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::none());
+        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::make(null, [], ['header:header-sanobar-net']));
 
         $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-header-style'), [
             'asset_kind' => AssetRef::KIND_HEADER,

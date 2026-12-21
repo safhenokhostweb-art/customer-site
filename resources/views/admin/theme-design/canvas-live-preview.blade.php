@@ -1,4 +1,4 @@
-﻿
+
 @push('head')
 {{-- No <title> here. layouts/canvas-theme.blade.php renders its own
      <title> at line 73 AND renders @stack('head') at line 166, inside the
@@ -907,22 +907,27 @@ body.tb-drag-active .tb-drop-zone {
             case 'updateHeaderLogoAnim': {
                 var anim = d.logoAnimation || 'none';
                 var dur = d.logoAnimDur ? (typeof d.logoAnimDur === 'number' ? d.logoAnimDur + 's' : d.logoAnimDur) : '5s';
-                var headerRoots = document.querySelectorAll('.tb-nav-header-root, .tb-nav-header');
+                var iconAnim = d.headerIconsAnimation || d.iconsAnimation || null;
+                var headerRoots = document.querySelectorAll('.tb-nav-header-root, .tb-nav-header, .sn-root');
                 headerRoots.forEach(function(root) {
                     root.style.setProperty('--tb-hdr-logo-anim-dur', dur);
-                });
-                // Remove animation classes strictly from outer wrappers and brand text
-                document.querySelectorAll('.tb-nav-header-logo, .tb-nav-header-logo-slot, .tb-nav-header-logo-text, .tb-nav-header-logo-lockup, .tb-nav-header-logo-title, .tb-nav-header-logo-tagline, .tb-nav-header-root').forEach(function(el) {
-                    el.className = el.className.replace(/\btb-logo-anim--[a-zA-Z0-9_-]+\b/g, '').trim();
-                });
-                // Apply STRICTLY and EXCLUSIVELY to the icon/image element itself
-                document.querySelectorAll('.tb-nav-header-logo-icon, .tb-nav-header-logo-img, .site-brand-icon, .tb-brand-icon, .tb-nav-header-logo svg, .tb-nav-header-logo img, .tb-nav-header-logo > i').forEach(function(el) {
-                    el.className = el.className.replace(/\btb-logo-anim--[a-zA-Z0-9_-]+\b/g, '').trim();
-                    if (anim !== 'none' && anim !== '') {
-                        el.classList.add('tb-logo-anim--' + anim);
-                        el.style.setProperty('--tb-hdr-logo-anim-dur', dur);
+                    if (iconAnim !== null) {
+                        root.className = root.className.replace(/\btb-hdr-icons-anim--[a-zA-Z0-9_-]+\b/g, '').trim();
+                        if (iconAnim !== 'none' && iconAnim !== '') {
+                            root.classList.add('tb-hdr-icons-anim--' + iconAnim);
+                        }
                     }
                 });
+                // Remove animation classes from wrappers/text and old duplicated targets.
+                document.querySelectorAll('.tb-nav-header-logo, .tb-nav-header-logo-slot, .tb-nav-header-logo-text, .tb-nav-header-logo-lockup, .tb-nav-header-logo-title, .tb-nav-header-logo-tagline, .tb-nav-header-root, .sn-brand, .sn-brand__name, .sn-root, .sn-brand__mark, .sn-brand__mark img, .tb-nav-header-logo-icon, .tb-nav-header-logo-img, .tb-sfv1-brand-mark, .tb-sfv1-brand-img, .site-brand-icon, .tb-brand-icon, .tb-nav-header-logo svg, .tb-nav-header-logo img, .tb-nav-header-logo > i').forEach(function(el) {
+                    el.className = el.className.replace(/\btb-logo-anim--[a-zA-Z0-9_-]+\b/g, '').trim();
+                });
+                // Apply logo animation to the mark container/icon only (no duplicate on inner img).
+                if (anim !== 'none' && anim !== '') {
+                    document.querySelectorAll('.sn-brand__mark, .tb-nav-header-logo-icon, .tb-nav-header-logo-img, .tb-nav-header-logo-slot, .tb-sfv1-brand-mark, .tb-sfv1-brand-img, .site-brand-icon, .tb-brand-icon').forEach(function(el) {
+                        el.classList.add('tb-logo-anim--' + anim);
+                    });
+                }
                 break;
             }
             case 'showDropZones':

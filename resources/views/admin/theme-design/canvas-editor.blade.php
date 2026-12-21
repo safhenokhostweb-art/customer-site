@@ -3249,8 +3249,9 @@ function canvasEditor() {
                 
                 var isSamePreset = (target.props._preset_slug && preset.slug && target.props._preset_slug === preset.slug)
                     || (presetProps.header_skin && target.props.header_skin === presetProps.header_skin);
+                var isSanobarPreset = (presetProps.header_skin === 'header-sanobar-net' || preset.slug === 'header-sanobar-net');
                 var savedSnap = this.getHeaderSkinSnapshot(presetProps.header_skin || preset.slug);
-                if (!isSamePreset && savedSnap) {
+                if (!isSanobarPreset && !isSamePreset && savedSnap) {
                     Object.keys(savedSnap).forEach(function (k) {
                         if (contentKeys[k]) return;
                         if (savedSnap[k] !== undefined && savedSnap[k] !== null && savedSnap[k] !== '') {
@@ -3263,21 +3264,43 @@ function canvasEditor() {
                     ? target.props._preset_snapshot
                     : null;
 
-                // Apply updated SaaS preset props while preserving customer content keys
-                // and local style overrides when the SaaS preset itself did not change that key.
-                Object.keys(presetProps).forEach(function(propKey) {
-                    if (contentKeys[propKey]) return;
-                    if (prevPreset) {
-                        var presetChanged = JSON.stringify(presetProps[propKey]) !== JSON.stringify(prevPreset[propKey]);
-                        var existing = target.props[propKey];
-                        var customerCustomized = existing !== undefined && existing !== null && existing !== ''
-                            && JSON.stringify(existing) !== JSON.stringify(prevPreset[propKey]);
-                        if (!presetChanged && customerCustomized) {
-                            return;
+                if (isSanobarPreset) {
+                    // Explicit insertion/re-insertion of Sanobar Net must always
+                    // apply the complete canonical preset (including structure,
+                    // mega menu, topbar, brand, CTAs, icons, actions and styles)
+                    // without letting stale snapshots or old props block it.
+                    Object.keys(presetProps).forEach(function(propKey) {
+                        var val = presetProps[propKey];
+                        if (val === undefined) return;
+                        try {
+                            target.props[propKey] = JSON.parse(JSON.stringify(val));
+                        } catch (_) {
+                            target.props[propKey] = val;
                         }
+                    });
+                    if (!('cta_text_color' in presetProps)) {
+                        delete target.props.cta_text_color;
                     }
-                    target.props[propKey] = presetProps[propKey];
-                });
+                    delete target.props.preset_slug;
+                    target.props.header_skin = 'header-sanobar-net';
+                    target.props._preset_slug = 'header-sanobar-net';
+                } else {
+                    // Apply updated SaaS preset props while preserving customer content keys
+                    // and local style overrides when the SaaS preset itself did not change that key.
+                    Object.keys(presetProps).forEach(function(propKey) {
+                        if (contentKeys[propKey]) return;
+                        if (prevPreset) {
+                            var presetChanged = JSON.stringify(presetProps[propKey]) !== JSON.stringify(prevPreset[propKey]);
+                            var existing = target.props[propKey];
+                            var customerCustomized = existing !== undefined && existing !== null && existing !== ''
+                                && JSON.stringify(existing) !== JSON.stringify(prevPreset[propKey]);
+                            if (!presetChanged && customerCustomized) {
+                                return;
+                            }
+                        }
+                        target.props[propKey] = presetProps[propKey];
+                    });
+                }
 
                 try {
                     target.props._preset_snapshot = JSON.parse(JSON.stringify(presetProps));
@@ -3289,7 +3312,9 @@ function canvasEditor() {
                 if (presetProps.header_skin) {
                     target.props.header_skin = presetProps.header_skin;
                 }
-                target.props._preset_slug = preset.slug;
+                if (!isSanobarPreset) {
+                    target.props._preset_slug = preset.slug;
+                }
                 this.saveHeaderSkinSnapshot(target.props);
                 
                 this.schedulePropUpdate();
