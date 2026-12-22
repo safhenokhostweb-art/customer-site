@@ -154,7 +154,7 @@ class SanobarLiveRenderTest extends TestCase
         self::assertStringContainsString('max-width:420px', $html);
         self::assertStringContainsString('.sn-mobile__link{justify-content:flex-start;gap:10px', $html);
         self::assertStringContainsString('.sn-brand__name{display:flex;flex-direction:column;min-width:0;white-space:nowrap;line-height:1.2}', $html);
-        self::assertStringContainsString('@media (min-width:1161px) and (max-width:1279.98px)', $html);
+        self::assertStringContainsString('@media (min-width:1161px) and (max-width:1399.98px)', $html);
 
         $doc = new \DOMDocument();
         $doc->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
