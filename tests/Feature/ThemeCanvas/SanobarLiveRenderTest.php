@@ -134,4 +134,34 @@ class SanobarLiveRenderTest extends TestCase
         self::assertStringNotContainsString('sn-root', $html);
         self::assertStringNotContainsString('data-sn-header-css', $html);
     }
+
+    public function test_mobile_drawer_structure_and_fluid_mobile_header_css_are_present(): void
+    {
+        $this->grantSanobar();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $block = [
+            'id' => 'sanobar-mobile-test',
+            'type' => 'nav_header',
+            'props' => SharedHeaderSchema::fullDefaultProps('header-sanobar-net'),
+        ];
+
+        $response = $this->actingAs($admin)->postJson(
+            route('admin.theme-design.canvas-render-block'),
+            ['block' => $block]
+        )->assertOk();
+
+        $html = (string) $response->json('html');
+        self::assertStringContainsString('max-width:420px', $html);
+        self::assertStringContainsString('.sn-mobile__link{justify-content:flex-start;gap:10px', $html);
+
+        $doc = new \DOMDocument();
+        $doc->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($doc);
+
+        $actions = $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " sn-drawer__panel ")]//*[contains(concat(" ", normalize-space(@class), " "), " sn-drawer__actions ")]');
+        self::assertSame(1, $actions->length, 'Drawer CTA bar must stay inside .sn-drawer__panel');
+
+        $mobileLinks = $xpath->query('//nav[contains(concat(" ", normalize-space(@class), " "), " sn-mobile ")]//a[contains(concat(" ", normalize-space(@class), " "), " sn-mobile__link ")]');
+        self::assertGreaterThan(0, $mobileLinks->length, 'Mobile links must stay inside nav.sn-mobile');
+    }
 }
