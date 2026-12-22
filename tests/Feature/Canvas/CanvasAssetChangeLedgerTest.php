@@ -194,4 +194,78 @@ class CanvasAssetChangeLedgerTest extends TestCase
         $marketplace->assertSee('رنگ دکمه اصلی هدر تغییر کرد.');
         $marketplace->assertSee('پنل مدیریت ساس');
     }
+
+    public function test_prune_old_logs_respects_keep_total_keep_days_and_preserves_newest_per_asset(): void
+    {
+        /** @var CanvasAssetChangeSyncService $ledger */
+        $ledger = $this->app->make(CanvasAssetChangeSyncService::class);
+
+        $oldOlder = CanvasAssetChangeLog::create([
+            'asset_kind' => 'header',
+            'asset_slug' => 'asset-a',
+            'source' => CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+            'summary_fa' => 'قدیمی‌تر A',
+            'fingerprint' => 'fp-a-1',
+            'occurred_at' => now()->subDays(120),
+        ]);
+
+        $oldNewestA = CanvasAssetChangeLog::create([
+            'asset_kind' => 'header',
+            'asset_slug' => 'asset-a',
+            'source' => CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+            'summary_fa' => 'جدیدترین A (ولی قدیمی)',
+            'fingerprint' => 'fp-a-2',
+            'occurred_at' => now()->subDays(100),
+        ]);
+
+        $oldOnlyB = CanvasAssetChangeLog::create([
+            'asset_kind' => 'footer',
+            'asset_slug' => 'asset-b',
+            'source' => CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+            'summary_fa' => 'تنها رکورد B',
+            'fingerprint' => 'fp-b-1',
+            'occurred_at' => now()->subDays(110),
+        ]);
+
+        $oldC = CanvasAssetChangeLog::create([
+            'asset_kind' => 'section',
+            'asset_slug' => 'asset-c',
+            'source' => CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+            'summary_fa' => 'قدیمی C',
+            'fingerprint' => 'fp-c-1',
+            'occurred_at' => now()->subDays(95),
+        ]);
+
+        $recentC1 = CanvasAssetChangeLog::create([
+            'asset_kind' => 'section',
+            'asset_slug' => 'asset-c',
+            'source' => CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+            'summary_fa' => 'جدید C1',
+            'fingerprint' => 'fp-c-2',
+            'occurred_at' => now()->subDays(2),
+        ]);
+
+        $recentC2 = CanvasAssetChangeLog::create([
+            'asset_kind' => 'section',
+            'asset_slug' => 'asset-c',
+            'source' => CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+            'summary_fa' => 'جدید C2',
+            'fingerprint' => 'fp-c-3',
+            'occurred_at' => now()->subDay(),
+        ]);
+
+        $deleted = $ledger->pruneOldLogs(keepTotal: 2, keepDays: 90);
+
+        $this->assertSame(2, $deleted);
+        $this->assertDatabaseMissing('canvas_asset_change_logs', ['id' => $oldOlder->id]);
+        $this->assertDatabaseMissing('canvas_asset_change_logs', ['id' => $oldC->id]);
+
+        // Newest 1 per asset_kind+asset_slug is preserved even when older than keepDays and beyond keepTotal.
+        $this->assertDatabaseHas('canvas_asset_change_logs', ['id' => $oldNewestA->id]);
+        $this->assertDatabaseHas('canvas_asset_change_logs', ['id' => $oldOnlyB->id]);
+
+        // Newest keepTotal rows are preserved.
+        $this->assertDatabaseHas('canvas_asset_change_logs', ['id' => $recentC1->id]);
+        $this->assertDatabaseHas('canvas_asset_change_logs', ['id' => $recentC2->id]);
+    }
 }

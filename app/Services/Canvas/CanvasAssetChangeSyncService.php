@@ -7,6 +7,7 @@ use App\Services\PlatformApiService;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -55,6 +56,8 @@ class CanvasAssetChangeSyncService
                     $written++;
                 }
             }
+
+            $this->maybePruneOldLogs();
 
             return $written;
         } catch (\Throwable $e) {
@@ -189,7 +192,7 @@ class CanvasAssetChangeSyncService
             json_encode($items, JSON_UNESCAPED_UNICODE),
         ]));
 
-        return CanvasAssetChangeLog::create([
+        $log = CanvasAssetChangeLog::create([
             'asset_kind'  => $kind,
             'asset_slug'  => $slug,
             'source'      => CanvasAssetChangeLog::SOURCE_SITE_EDITOR,
@@ -199,6 +202,78 @@ class CanvasAssetChangeSyncService
             'fingerprint' => $fingerprint,
             'occurred_at' => $occurredAt,
         ]);
+
+        $this->maybePruneOldLogs();
+
+        return $log;
+    }
+
+    /**
+     * Prunes only rows that are BOTH older than `$keepDays` AND beyond the
+     * newest `$keepTotal` rows, while ALWAYS preserving at least the newest
+     * 1 row per `(asset_kind, asset_slug)`.
+     */
+    public function pruneOldLogs(int $keepTotal = 500, int $keepDays = 90): int
+    {
+        try {
+            if (!Schema::hasTable('canvas_asset_change_logs')) {
+                return 0;
+            }
+
+            $cutoff = now()->subDays(max(1, $keepDays));
+
+            $keepTopIds = CanvasAssetChangeLog::query()
+                ->orderByDesc('occurred_at')
+                ->orderByDesc('id')
+                ->limit(max(0, $keepTotal))
+                ->pluck('id')
+                ->all();
+
+            $latestPerAssetIds = [];
+            CanvasAssetChangeLog::query()
+                ->select(['id', 'asset_kind', 'asset_slug'])
+                ->orderByDesc('occurred_at')
+                ->orderByDesc('id')
+                ->chunk(500, function ($rows) use (&$latestPerAssetIds): void {
+                    foreach ($rows as $row) {
+                        $key = $row->asset_kind . ':' . $row->asset_slug;
+                        if (!isset($latestPerAssetIds[$key])) {
+                            $latestPerAssetIds[$key] = (int) $row->id;
+                        }
+                    }
+                });
+
+            $protectedSet = array_flip(array_merge($keepTopIds, array_values($latestPerAssetIds)));
+
+            $deleteIds = CanvasAssetChangeLog::query()
+                ->where('occurred_at', '<', $cutoff)
+                ->pluck('id')
+                ->reject(fn ($id) => isset($protectedSet[(int) $id]))
+                ->values()
+                ->all();
+
+            $deleted = 0;
+            foreach (array_chunk($deleteIds, 500) as $chunk) {
+                $deleted += CanvasAssetChangeLog::query()->whereIn('id', $chunk)->delete();
+            }
+
+            return $deleted;
+        } catch (\Throwable $e) {
+            Log::warning('Canvas asset change log prune failed: ' . $e->getMessage());
+
+            return 0;
+        }
+    }
+
+    private function maybePruneOldLogs(): void
+    {
+        try {
+            if (Cache::add('canvas_change_log_pruned_recently', true, 86400)) {
+                $this->pruneOldLogs();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Canvas asset change log scheduled prune skipped: ' . $e->getMessage());
+        }
     }
 
     /**
