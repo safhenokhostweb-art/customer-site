@@ -68,16 +68,21 @@ class DashboardController extends Controller
         $recentCanvasChanges = $canvasChanges->recent(15);
         $latestCanvasChange = $recentCanvasChanges->first();
 
-        $bannerSummary = [
-            'version' => $latestCanvasChange?->version_to
-                ? 'v' . ltrim((string) $latestCanvasChange->version_to, 'v')
-                : ($latestUpdate['version'] ?? 'v1.0.0'),
-            'title' => $latestCanvasChange?->summary_fa
-                ?: ($latestUpdate['title'] ?? 'تاریخچه تغییرات دارایی‌ها و قالب‌های Canvas'),
-            'shamsi_date' => $latestCanvasChange?->occurred_at
-                ? \App\Helpers\Jalali::formatFa($latestCanvasChange->occurred_at, 'Y/m/d H:i')
-                : ($latestUpdate['shamsi_date'] ?? null),
-        ];
+        $bannerSummary = $latestCanvasChange
+            ? [
+                'version' => !empty($latestCanvasChange->version_to)
+                    ? 'v' . ltrim((string) $latestCanvasChange->version_to, 'v')
+                    : ($latestCanvasChange->source_label ?: 'تغییر محلی'),
+                'title' => $latestCanvasChange->summary_fa,
+                'shamsi_date' => $latestCanvasChange->occurred_at
+                    ? \App\Helpers\Jalali::formatFa($latestCanvasChange->occurred_at, 'Y/m/d H:i')
+                    : null,
+            ]
+            : [
+                'version' => $latestUpdate['version'] ?? 'v1.0.0',
+                'title' => $latestUpdate['title'] ?? 'تاریخچه تغییرات دارایی‌ها و قالب‌های Canvas',
+                'shamsi_date' => $latestUpdate['shamsi_date'] ?? null,
+            ];
 
         return view('admin.dashboard', compact(
             'stats',

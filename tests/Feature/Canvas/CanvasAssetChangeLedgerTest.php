@@ -268,4 +268,78 @@ class CanvasAssetChangeLedgerTest extends TestCase
         $this->assertDatabaseHas('canvas_asset_change_logs', ['id' => $recentC1->id]);
         $this->assertDatabaseHas('canvas_asset_change_logs', ['id' => $recentC2->id]);
     }
+
+    public function test_recent_and_grouped_queries_exclude_heavy_changes_column_and_have_occurred_id_index(): void
+    {
+        $this->assertTrue(
+            \Illuminate\Support\Facades\Schema::hasIndex('canvas_asset_change_logs', 'canvas_asset_change_logs_occurred_id_idx'),
+            'Expected composite (occurred_at, id) index on canvas_asset_change_logs.'
+        );
+
+        CanvasAssetChangeLog::create([
+            'asset_kind' => 'header',
+            'asset_slug' => 'heavy-header',
+            'version_from' => '1.0.0',
+            'version_to' => '1.0.1',
+            'source' => CanvasAssetChangeLog::SOURCE_SAAS_ADMIN,
+            'changes' => [['path' => 'blocks.0.props.items', 'kind' => 'modified', 'old' => 'A', 'new' => 'B']],
+            'summary_fa' => 'تغییر سبک بدون لود ستون سنگین',
+            'fingerprint' => 'fp-lightweight-1',
+            'occurred_at' => now(),
+        ]);
+
+        /** @var CanvasAssetChangeSyncService $ledger */
+        $ledger = $this->app->make(CanvasAssetChangeSyncService::class);
+
+        $recent = $ledger->recent(10);
+        $this->assertCount(1, $recent);
+        $this->assertArrayNotHasKey('changes', $recent->first()->getAttributes());
+        $this->assertSame('تغییر سبک بدون لود ستون سنگین', $recent->first()->summary_fa);
+
+        $grouped = $ledger->groupedByAsset(10);
+        $this->assertArrayHasKey('header:heavy-header', $grouped);
+        $this->assertArrayNotHasKey('changes', $grouped['header:heavy-header']->first()->getAttributes());
+    }
+
+    public function test_dashboard_banner_never_mixes_latest_canvas_change_with_platform_update_when_version_to_is_null(): void
+    {
+        $this->seedValidLicense();
+        $admin = \App\Models\User::factory()->create(['is_admin' => true]);
+
+        $occurredAt = now()->subMinutes(5);
+        CanvasAssetChangeLog::create([
+            'asset_kind' => 'header',
+            'asset_slug' => '__header__',
+            'version_from' => null,
+            'version_to' => null,
+            'source' => CanvasAssetChangeLog::SOURCE_SITE_EDITOR,
+            'summary_fa' => 'تغییر محلی هدر بدون شماره نسخه',
+            'fingerprint' => 'fp-local-no-version-1',
+            'occurred_at' => $occurredAt,
+        ]);
+
+        $updateService = $this->mock(\App\Services\UpdateCheckService::class);
+        $updateService->shouldReceive('getUpdateHistory')->andReturn([
+            'latest' => [
+                'version' => 'v9.9.9',
+                'title' => 'بروزرسانی فرضی پلتفرم',
+                'shamsi_date' => '1405/01/01 10:00',
+            ],
+            'history' => [],
+        ]);
+        $updateService->shouldReceive('checkModuleUpdates')->andReturn([]);
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('isConfigured')->andReturn(false);
+
+        $response = $this->actingAs($admin)->get(route('admin.dashboard'));
+        $response->assertStatus(200);
+        $response->assertViewHas('bannerSummary', function (array $banner) use ($occurredAt): bool {
+            return $banner['version'] === 'ویرایشگر سایت'
+                && $banner['title'] === 'تغییر محلی هدر بدون شماره نسخه'
+                && $banner['shamsi_date'] === \App\Helpers\Jalali::formatFa($occurredAt, 'Y/m/d H:i');
+        });
+        $response->assertDontSee('v9.9.9');
+        $response->assertDontSee('بروزرسانی فرضی پلتفرم');
+    }
 }

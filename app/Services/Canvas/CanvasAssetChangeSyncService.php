@@ -30,6 +30,25 @@ use SaaSPlatform\ThemeRuntime\Canvas\PersianChangeNarrator;
  */
 class CanvasAssetChangeSyncService
 {
+    /**
+     * Columns needed for UI display & grouping, excluding the heavy `changes`
+     * JSON payload so MySQL `ORDER BY occurred_at DESC, id DESC` never hits
+     * `1038 Out of sort memory`.
+     *
+     * @var array<int, string>
+     */
+    private const DISPLAY_COLUMNS = [
+        'id',
+        'asset_kind',
+        'asset_slug',
+        'version_from',
+        'version_to',
+        'source',
+        'summary_fa',
+        'fingerprint',
+        'occurred_at',
+    ];
+
     public function __construct(
         private readonly PlatformApiService $platform,
         private readonly AssetChangeDiff $differ,
@@ -286,11 +305,22 @@ class CanvasAssetChangeSyncService
                 return collect();
             }
 
-            return CanvasAssetChangeLog::query()
-                ->orderByDesc('occurred_at')
-                ->orderByDesc('id')
-                ->limit($limit)
-                ->get();
+            try {
+                return CanvasAssetChangeLog::query()
+                    ->select(self::DISPLAY_COLUMNS)
+                    ->orderByDesc('occurred_at')
+                    ->orderByDesc('id')
+                    ->limit($limit)
+                    ->get();
+            } catch (\Throwable $e) {
+                Log::warning('Canvas asset recent changes primary query failed, falling back to id order: ' . $e->getMessage());
+
+                return CanvasAssetChangeLog::query()
+                    ->select(self::DISPLAY_COLUMNS)
+                    ->orderByDesc('id')
+                    ->limit($limit)
+                    ->get();
+            }
         } catch (\Throwable $e) {
             Log::warning('Canvas asset recent changes query failed: ' . $e->getMessage());
             return collect();
@@ -304,12 +334,24 @@ class CanvasAssetChangeSyncService
                 return collect();
             }
 
-            return CanvasAssetChangeLog::query()
-                ->forAsset($kind, $slug)
-                ->orderByDesc('occurred_at')
-                ->orderByDesc('id')
-                ->limit($limit)
-                ->get();
+            try {
+                return CanvasAssetChangeLog::query()
+                    ->select(self::DISPLAY_COLUMNS)
+                    ->forAsset($kind, $slug)
+                    ->orderByDesc('occurred_at')
+                    ->orderByDesc('id')
+                    ->limit($limit)
+                    ->get();
+            } catch (\Throwable $e) {
+                Log::warning('Canvas asset forAsset primary query failed, falling back to id order: ' . $e->getMessage());
+
+                return CanvasAssetChangeLog::query()
+                    ->select(self::DISPLAY_COLUMNS)
+                    ->forAsset($kind, $slug)
+                    ->orderByDesc('id')
+                    ->limit($limit)
+                    ->get();
+            }
         } catch (\Throwable $e) {
             Log::warning('Canvas asset forAsset query failed: ' . $e->getMessage());
             return collect();
@@ -326,13 +368,26 @@ class CanvasAssetChangeSyncService
                 return [];
             }
 
-            return CanvasAssetChangeLog::query()
-                ->orderByDesc('occurred_at')
-                ->orderByDesc('id')
-                ->limit(2000)
-                ->get()
+            try {
+                $rows = CanvasAssetChangeLog::query()
+                    ->select(self::DISPLAY_COLUMNS)
+                    ->orderByDesc('occurred_at')
+                    ->orderByDesc('id')
+                    ->limit(2000)
+                    ->get();
+            } catch (\Throwable $e) {
+                Log::warning('Canvas asset groupedByAsset primary query failed, falling back to id order: ' . $e->getMessage());
+
+                $rows = CanvasAssetChangeLog::query()
+                    ->select(self::DISPLAY_COLUMNS)
+                    ->orderByDesc('id')
+                    ->limit(2000)
+                    ->get();
+            }
+
+            return $rows
                 ->groupBy(fn (CanvasAssetChangeLog $l) => $l->asset_kind . ':' . $l->asset_slug)
-                ->map(fn (Collection $rows) => $rows->take($perAsset)->values())
+                ->map(fn (Collection $group) => $group->take($perAsset)->values())
                 ->all();
         } catch (\Throwable $e) {
             Log::warning('Canvas asset groupedByAsset query failed: ' . $e->getMessage());
