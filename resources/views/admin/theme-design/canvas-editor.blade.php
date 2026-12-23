@@ -1786,7 +1786,7 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                 <template x-if="schemaDef.type === 'array' && propKey === 'header_order'">
                                     <div dir="rtl" class="space-y-2.5" data-testid="tb-header-order">
                                         <p class="text-[10px] text-slate-400">برای تغییر ترتیب یا جابجایی بین سطرها، هر بخش را بکشید و در سطر دلخواه رها کنید.</p>
-                                        <template x-for="row in headerRowGroups()" :key="row.id">
+                                        <template x-for="(row, rowIdx) in headerRowGroups()" :key="row.id">
                                             <div class="rounded-xl border p-2 transition"
                                                 :class="headerDragOverRow === row.id ? 'border-indigo-400 bg-indigo-50/40 ring-1 ring-indigo-200' : 'border-slate-200 bg-slate-50/70'"
                                                 :data-testid="'tb-header-row-' + row.id"
@@ -1808,10 +1808,10 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                                             آیتم مورد نظر را به این سطر بکشید
                                                         </li>
                                                     </template>
-                                                    <template x-for="item in row.items" :key="item.key">
+                                                    <template x-for="item in row.items" :key="row.id + ':' + item.key">
                                                         <li draggable="true"
                                                             :data-testid="'tb-header-order-item-' + item.key"
-                                                            class="flex items-center gap-2 px-2.5 py-2 rounded-lg border bg-white text-xs cursor-move select-none transition"
+                                                            class="flex items-center gap-1.5 px-2.5 py-2 rounded-lg border bg-white text-xs cursor-move select-none transition hover:border-indigo-300"
                                                             :class="headerDragOverKey === item.key ? 'border-indigo-400 ring-1 ring-indigo-200 opacity-80' : 'border-slate-200'"
                                                             @dragstart="headerDragKey = item.key; headerDragOverKey = item.key; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', item.key);"
                                                             @dragover.prevent.stop="headerDragOverKey = item.key; headerDragOverRow = row.id; if ($event.dataTransfer) $event.dataTransfer.dropEffect = 'move';"
@@ -1825,8 +1825,18 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                                             @dragend="headerDragKey = null; headerDragOverKey = null; headerDragOverRow = null;"
                                                         >
                                                             <span class="text-slate-300" aria-hidden="true">⠿</span>
-                                                            <span class="flex-1 text-slate-700" x-text="item.label"></span>
-                                                            <span class="font-mono text-[10px] text-slate-400" x-text="item.key"></span>
+                                                            <span class="flex-1 text-slate-700 truncate" x-text="item.label"></span>
+                                                            <span class="font-mono text-[10px] text-slate-400 hidden sm:inline" x-text="item.key"></span>
+                                                            <span class="inline-flex items-center gap-0.5 shrink-0" @mousedown.stop>
+                                                                <button type="button" title="انتقال به سطر بالاتر"
+                                                                    x-show="rowIdx > 0 && row.id !== '__displaced'"
+                                                                    @click.stop="const gs = headerRowGroups().filter(g => g.id !== '__displaced'); if (gs[rowIdx - 1]) moveHeaderRowItem(item.key, gs[rowIdx - 1].id, null);"
+                                                                    class="px-1 py-0.5 rounded border border-slate-200 text-[10px] text-slate-500 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300">↑</button>
+                                                                <button type="button" title="انتقال به سطر پایین‌تر"
+                                                                    x-show="row.id !== '__displaced' && rowIdx < headerRowGroups().filter(g => g.id !== '__displaced').length - 1"
+                                                                    @click.stop="const gs = headerRowGroups().filter(g => g.id !== '__displaced'); if (gs[rowIdx + 1]) moveHeaderRowItem(item.key, gs[rowIdx + 1].id, null);"
+                                                                    class="px-1 py-0.5 rounded border border-slate-200 text-[10px] text-slate-500 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300">↓</button>
+                                                            </span>
                                                         </li>
                                                     </template>
                                                 </ul>
@@ -2984,6 +2994,13 @@ function canvasEditor() {
                 for (const k of list) {
                     if (!flatOrder.includes(k)) flatOrder.push(k);
                 }
+            }
+            if (this.selectedBlock) {
+                this.selectedBlock.props = {
+                    ...(this.selectedBlock.props && typeof this.selectedBlock.props === 'object' && !Array.isArray(this.selectedBlock.props) ? this.selectedBlock.props : {}),
+                    header_rows: nextRows,
+                    header_order: flatOrder,
+                };
             }
             this.schedulePropUpdate('header_rows', nextRows);
             this.schedulePropUpdate('header_order', flatOrder, true);
