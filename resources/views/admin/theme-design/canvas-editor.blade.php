@@ -4429,6 +4429,11 @@ function canvasEditor() {
             const targetBlockId = this.selectedBlock?.id ?? null;
             if (targetBlockId) {
                 this.pendingPropBlockId = targetBlockId;
+                const livePath = this.findBlockPath(targetBlockId);
+                const liveBlock = livePath ? this.getBlockByPath(livePath) : null;
+                if (liveBlock && liveBlock !== this.selectedBlock) {
+                    liveBlock.props = this.selectedBlock.props;
+                }
             }
             if (this.selectedBlock?.type === 'nav_header' && this.iframeReady) {
                 try {

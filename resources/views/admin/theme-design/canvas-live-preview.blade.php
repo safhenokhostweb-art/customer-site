@@ -599,6 +599,17 @@ body.tb-drag-active .tb-drop-zone {
 
     function updateBlockHtml(blockId, html) {
         disableInlineEditing();
+        var oldRoot = document.querySelector('[data-tb-block-id="' + blockId + '"]');
+        var oldRootId = oldRoot ? oldRoot.getAttribute('id') : '';
+        if (oldRootId) {
+            document.querySelectorAll('style[data-tb-salimi-vars="' + oldRootId + '"], style[data-tb-hdr-css="' + oldRootId + '"], style[data-tb-hdr-style="' + oldRootId + '"]').forEach(function (s) {
+                s.remove();
+            });
+        }
+        var oldMbb = Array.from(document.querySelectorAll('.tb-mobile-bottom-bar[data-tb-block-id="' + blockId + '"]'));
+        if (oldMbb.length > 1) {
+            oldMbb.slice(1).forEach(function (b) { b.remove(); });
+        }
         var replaced = ThemeCanvasRuntime.replaceNode(blockId, html);
         if (!replaced) {
             var tpl = document.createElement('template');
