@@ -50,6 +50,10 @@
       .then(function (r) { return r.json(); })
       .then(function (data) {
         var items = Array.isArray(data && data.items) ? data.items : [];
+        document.querySelectorAll('[data-tb-wishlist-count]').forEach(function (badge) {
+          badge.textContent = String(items.length).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
+          badge.hidden = items.length === 0;
+        });
         if (!items.length) {
           body.innerHTML = '<div class="tb-wl-drawer__empty">لیست علاقه‌مندی‌های شما خالی است.</div>';
           return;
