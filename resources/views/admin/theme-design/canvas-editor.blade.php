@@ -2577,35 +2577,11 @@ if (window.CanvasIcons && Array.isArray(GRANTED_ICON_PACKS)) {
 window.CANVAS_AVAILABLE_MENUS = @json($customerMenus ?? []);
 window.CANVAS_PUBLISHED_PAGES = @json($customerPages ?? []);
 // Header element order controlled by the header block's `header_order` prop.
-// Kept here so the drag list always offers every known element, even when the
-// stored order is partial or empty.
-const HEADER_ORDER_ITEMS = [
-    { key: 'topbar_msgs',   label: 'متن و لینک‌های نوار بالا' },
-    { key: 'topbar_social', label: 'شبکه‌های اجتماعی نوار بالا' },
-    { key: 'burger',        label: 'منوی همبرگری (موبایل)' },
-    { key: 'logo',          label: 'لوگو / برند' },
-    { key: 'search',        label: 'جستجو' },
-    { key: 'social',        label: 'شبکه‌های اجتماعی' },
-    { key: 'phone',         label: 'شماره تماس' },
-    { key: 'account',       label: 'ورود / حساب کاربری' },
-    { key: 'wishlist',      label: 'علاقه‌مندی‌ها' },
-    { key: 'cart',          label: 'سبد خرید' },
-    { key: 'dark_toggle',   label: 'دکمه تغییر حالت تاریک' },
-    { key: 'category',      label: 'دکمه دسته‌بندی کالاها' },
-    { key: 'menu',          label: 'منوی ناوبری' },
-    { key: 'cta2',          label: 'دکمه دوم / ورود' },
-    { key: 'cta',           label: 'دکمه اقدام (CTA)' },
-];
-const DEFAULT_HEADER_ROWS = {
-    row1: ['topbar_msgs', 'topbar_social'],
-    row2: ['burger', 'logo', 'search', 'social', 'phone', 'account', 'wishlist', 'cart', 'dark_toggle'],
-    row3: ['category', 'menu', 'cta2', 'cta'],
-};
-const HEADER_ROW_META = [
-    { id: 'row1', title: 'سطر اول — نوار اطلاع‌رسانی (بالا)', hint: 'Topbar' },
-    { id: 'row2', title: 'سطر دوم — ردیف اصلی هدر', hint: 'Main' },
-    { id: 'row3', title: 'سطر سوم — ردیف ناوبری و منو', hint: 'Nav' },
-];
+// Dynamic N-row header layout metadata from theme-runtime (ADR-091).
+// Never hardcodes 3 rows or fixed row IDs: 1-row, 2-row (curved/sanobar/salimi),
+// 3-row (storefront_v1), and 4+ row skins all render their real rows.
+const HEADER_LAYOUT_META = @json(\SaaSPlatform\ThemeRuntime\Header\HeaderLayoutResolver::editorPayload());
+const HEADER_ORDER_ITEMS = Object.entries(HEADER_LAYOUT_META.labels || {}).map(([key, label]) => ({ key, label }));
 @php $modeQuery = ($canvasMode ?? 'theme') === 'maintenance' ? ['mode' => 'maintenance'] : []; @endphp
 const ROUTES = {
     saveBlocks:   '{{ route('admin.theme-design.canvas-save-blocks', $modeQuery) }}',
@@ -2881,27 +2857,69 @@ function canvasEditor() {
             }
             return items;
         },
+        activeHeaderLayoutDef() {
+            const props = this.selectedBlock?.props || {};
+            const defs = HEADER_LAYOUT_META.definitions || {};
+            const candidates = [props._preset_slug, props.preset_slug, props.header_skin]
+                .map(v => String(v ?? '').trim().toLowerCase())
+                .filter(Boolean);
+            for (const key of candidates) {
+                if (defs[key]) return defs[key];
+            }
+            return defs.default || {
+                rows: [{ id: 'main', title: 'ردیف اصلی هدر', hint: 'Main', default_items: HEADER_ORDER_ITEMS.map(i => i.key) }],
+                supported_elements: HEADER_ORDER_ITEMS.map(i => i.key),
+                fallback_row: 'main',
+                legacy_map: {},
+            };
+        },
         headerRowGroups() {
             const props = this.selectedBlock?.props || {};
-            const labels = Object.fromEntries(HEADER_ORDER_ITEMS.map(i => [i.key, i.label]));
+            const def = this.activeHeaderLayoutDef();
+            const rowDefs = Array.isArray(def.rows) ? def.rows : [];
+            const validRowIds = rowDefs.map(r => r.id);
+            const supportedSet = new Set(Array.isArray(def.supported_elements) ? def.supported_elements : HEADER_ORDER_ITEMS.map(i => i.key));
+            const fallbackRow = validRowIds.includes(def.fallback_row) ? def.fallback_row : (validRowIds[0] || 'main');
+            const legacyMap = (def.legacy_map && typeof def.legacy_map === 'object') ? def.legacy_map : {};
+            const labels = HEADER_LAYOUT_META.labels || {};
             const defaultRowOf = {};
-            for (const [rowId, keys] of Object.entries(DEFAULT_HEADER_ROWS)) {
-                for (const k of keys) defaultRowOf[k] = rowId;
+            for (const rowDef of rowDefs) {
+                for (const k of (rowDef.default_items || [])) defaultRowOf[k] = rowDef.id;
             }
             const storedRows = (props.header_rows && typeof props.header_rows === 'object' && !Array.isArray(props.header_rows))
                 ? props.header_rows
                 : null;
-            const rows = { row1: [], row2: [], row3: [] };
+            const rows = {};
+            for (const rowId of validRowIds) rows[rowId] = [];
+            const displaced = [];
             const seen = new Set();
 
-            if (storedRows && (Array.isArray(storedRows.row1) || Array.isArray(storedRows.row2) || Array.isArray(storedRows.row3))) {
-                for (const rowId of ['row1', 'row2', 'row3']) {
+            if (storedRows && Object.keys(storedRows).length > 0) {
+                for (const rowId of validRowIds) {
                     const list = Array.isArray(storedRows[rowId]) ? storedRows[rowId] : [];
                     for (const raw of list) {
                         const key = String(raw);
                         if (!key || seen.has(key)) continue;
                         seen.add(key);
-                        rows[rowId].push({ key, label: labels[key] ?? key });
+                        if (supportedSet.has(key)) {
+                            rows[rowId].push({ key, label: labels[key] ?? key });
+                        } else {
+                            displaced.push({ key, label: labels[key] ?? key });
+                        }
+                    }
+                }
+                for (const [rawRowId, list] of Object.entries(storedRows)) {
+                    if (validRowIds.includes(rawRowId) || !Array.isArray(list)) continue;
+                    const mappedRow = legacyMap[rawRowId] || null;
+                    for (const raw of list) {
+                        const key = String(raw);
+                        if (!key || seen.has(key)) continue;
+                        seen.add(key);
+                        if (mappedRow && rows[mappedRow] && supportedSet.has(key)) {
+                            rows[mappedRow].push({ key, label: labels[key] ?? key });
+                        } else {
+                            displaced.push({ key, label: labels[key] ?? key });
+                        }
                     }
                 }
             } else {
@@ -2909,41 +2927,66 @@ function canvasEditor() {
                 for (const item of ordered) {
                     if (!item.key || seen.has(item.key)) continue;
                     seen.add(item.key);
-                    const targetRow = defaultRowOf[item.key] || 'row2';
-                    rows[targetRow].push(item);
+                    if (supportedSet.has(item.key)) {
+                        const targetRow = defaultRowOf[item.key] || fallbackRow;
+                        rows[targetRow].push(item);
+                    } else {
+                        displaced.push(item);
+                    }
                 }
             }
 
-            for (const item of HEADER_ORDER_ITEMS) {
-                if (!seen.has(item.key)) {
-                    seen.add(item.key);
-                    const targetRow = defaultRowOf[item.key] || 'row2';
-                    rows[targetRow].push({ ...item });
+            for (const rowDef of rowDefs) {
+                for (const key of (rowDef.default_items || [])) {
+                    if (!seen.has(key) && supportedSet.has(key)) {
+                        seen.add(key);
+                        rows[rowDef.id].push({ key, label: labels[key] ?? key });
+                    }
                 }
             }
 
-            return HEADER_ROW_META.map(meta => ({
-                ...meta,
+            const groups = rowDefs.map(meta => ({
+                id: meta.id,
+                title: meta.title,
+                hint: meta.hint || '',
                 items: rows[meta.id] || [],
             }));
+            if (displaced.length > 0) {
+                groups.push({
+                    id: '__displaced',
+                    title: 'آیتم‌های منتقل‌شده از سطرهای قبلی',
+                    hint: 'Fallback',
+                    items: displaced,
+                });
+            }
+            return groups;
         },
         moveHeaderRowItem(fromKey, toRowId, toKey = null) {
             const groups = this.headerRowGroups();
             const nextRows = {};
             for (const g of groups) {
+                if (g.id === '__displaced') continue;
                 nextRows[g.id] = g.items.map(i => i.key).filter(k => k !== fromKey);
             }
-            if (!Array.isArray(nextRows[toRowId])) {
-                nextRows[toRowId] = [];
+            if (toRowId !== '__displaced') {
+                if (!Array.isArray(nextRows[toRowId])) {
+                    nextRows[toRowId] = [];
+                }
+                if (toKey && nextRows[toRowId].includes(toKey)) {
+                    const idx = nextRows[toRowId].indexOf(toKey);
+                    nextRows[toRowId].splice(idx, 0, fromKey);
+                } else {
+                    nextRows[toRowId].push(fromKey);
+                }
             }
-            if (toKey && nextRows[toRowId].includes(toKey)) {
-                const idx = nextRows[toRowId].indexOf(toKey);
-                nextRows[toRowId].splice(idx, 0, fromKey);
-            } else {
-                nextRows[toRowId].push(fromKey);
+            const flatOrder = [];
+            for (const list of Object.values(nextRows)) {
+                for (const k of list) {
+                    if (!flatOrder.includes(k)) flatOrder.push(k);
+                }
             }
             this.schedulePropUpdate('header_rows', nextRows);
-            this.schedulePropUpdate('header_order', [...nextRows.row1, ...nextRows.row2, ...nextRows.row3]);
+            this.schedulePropUpdate('header_order', flatOrder, true);
         },
 
         openInspectorGroups: {},
