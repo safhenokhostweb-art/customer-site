@@ -3348,12 +3348,18 @@ function canvasEditor() {
                     target.props._preset_slug = 'header-sanobar-net';
                 } else {
                     // Apply updated SaaS preset props while preserving customer content keys
-                    // and local style overrides when the SaaS preset itself did not change that key.
+                    // and local overrides when the SaaS preset itself did not change that key
+                    // or when re-applying the same preset without a prior snapshot.
                     Object.keys(presetProps).forEach(function(propKey) {
                         if (contentKeys[propKey]) return;
+                        var existing = target.props[propKey];
+                        if (isSamePreset && !prevPreset) {
+                            if (existing !== undefined && existing !== null && existing !== '') {
+                                return;
+                            }
+                        }
                         if (prevPreset) {
                             var presetChanged = JSON.stringify(presetProps[propKey]) !== JSON.stringify(prevPreset[propKey]);
-                            var existing = target.props[propKey];
                             var customerCustomized = existing !== undefined && existing !== null && existing !== ''
                                 && JSON.stringify(existing) !== JSON.stringify(prevPreset[propKey]);
                             if (!presetChanged && customerCustomized) {

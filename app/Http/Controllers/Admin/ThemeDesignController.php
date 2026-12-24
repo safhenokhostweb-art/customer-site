@@ -2354,12 +2354,79 @@ class ThemeDesignController extends Controller
                 $rawBlocks = \SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema::normalizePresetBlocks($rawBlocks);
             }
 
-            // Ensure the preset slug is propagated to the nav_header block for grant checking
+            // Ensure the preset slug is propagated to the nav_header block for grant checking,
+            // and preserve the customer's existing nav_header customizations so re-inserting
+            // a header from the SaaS library never wipes local edits.
             if ($remoteKind === 'header') {
+                $existingHeaderProps = null;
+                $findHeaderProps = static function ($node) use (&$findHeaderProps): ?array {
+                    if (!is_array($node)) {
+                        return null;
+                    }
+                    if (($node['type'] ?? '') === 'nav_header' && is_array($node['props'] ?? null)) {
+                        return $node['props'];
+                    }
+                    foreach ($node as $child) {
+                        if (is_array($child)) {
+                            $found = $findHeaderProps($child);
+                            if ($found !== null) {
+                                return $found;
+                            }
+                        }
+                    }
+                    return null;
+                };
+                try {
+                    $draftRaw = \App\Models\Setting::get('canvas_draft_data');
+                    $draftArr = is_string($draftRaw) ? json_decode($draftRaw, true) : $draftRaw;
+                    if (is_array($draftArr)) {
+                        $existingHeaderProps = $findHeaderProps($draftArr['__header__'] ?? $draftArr);
+                    }
+                    if ($existingHeaderProps === null) {
+                        $activeRev = \App\Models\SiteTheme::where('is_active', 1)->first()?->activeRevision;
+                        if ($activeRev && is_array($activeRev->theme_data ?? null)) {
+                            $existingHeaderProps = $findHeaderProps($activeRev->theme_data['__header__'] ?? $activeRev->theme_data);
+                        }
+                    }
+                } catch (\Throwable) {
+                    $existingHeaderProps = null;
+                }
+
+                $preservedContentKeys = [
+                    'brand_name', 'brand_tagline', 'home_url',
+                    'logo_text', 'logo_text_accent', 'logo_url', 'logo_image', 'logo_alt',
+                    'logo_mobile_image', 'mobile_logo', 'logo_badge_symbol', 'logo_tagline',
+                    'nav_links', 'nav_source', 'menu_source', 'menu_items',
+                    'menu_id', 'menu_location', 'selected_menu_id', 'selected_page_ids',
+                    'cta_text', 'cta_url', 'cta_label', 'cta2_text', 'cta2_url',
+                    'phone', 'custom_css', 'social_links',
+                    'topbar_text', 'topbar_highlight', 'topbar_badge', 'topbar_end_text',
+                    'topbar_end_url', 'topbar_phone', 'topbar_email', 'topbar_address', 'topbar_links',
+                    'search_placeholder', 'mobile_bottom_bar_items',
+                    'show_search', 'show_wishlist', 'show_cart', 'show_account',
+                    'show_login_btn', 'show_register_btn', 'show_dark_toggle',
+                ];
+
                 foreach ($rawBlocks as &$block) {
                     if (($block['type'] ?? '') === 'nav_header') {
                         if (!isset($block['props']) || !is_array($block['props'])) {
                             $block['props'] = [];
+                        }
+                        if (is_array($existingHeaderProps) && $existingHeaderProps !== []) {
+                            $existingSlug = (string) ($existingHeaderProps['_preset_slug'] ?? $existingHeaderProps['header_skin'] ?? '');
+                            $isSameHeader = ($existingSlug !== '' && $existingSlug === $remoteSlug)
+                                || ($remoteSlug === 'header-salimi-mega' && in_array($existingSlug, ['header-salimi-mega', 'salimi_mega'], true));
+                            if ($isSameHeader) {
+                                // Same header re-inserted: keep every customer prop, only fill keys absent in customer props
+                                $block['props'] = array_replace($block['props'], $existingHeaderProps);
+                            } else {
+                                // Different header inserted: keep customer authored content & action toggles
+                                foreach ($preservedContentKeys as $ck) {
+                                    if (array_key_exists($ck, $existingHeaderProps) && $existingHeaderProps[$ck] !== null && $existingHeaderProps[$ck] !== '' && $existingHeaderProps[$ck] !== []) {
+                                        $block['props'][$ck] = $existingHeaderProps[$ck];
+                                    }
+                                }
+                            }
                         }
                         $block['props']['_preset_slug'] = $remoteSlug;
                         break;
