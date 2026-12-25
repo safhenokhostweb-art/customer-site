@@ -195,6 +195,10 @@ class HeaderStyleService
             $props[$propKeyStr] = $value;
         }
 
+        if ($target !== HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR && $styleKey === 'corporate_v1') {
+            $props = $this->mergeCorporateFactoryContent($props);
+        }
+
         if ($target !== HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR) {
             $props['header_skin'] = $styleKey;
             $props['_preset_slug'] = $styleKey === 'default'
@@ -303,13 +307,112 @@ class HeaderStyleService
             $mode = 'overwrite';
         }
 
+        $contentDefaults = $styleKey === 'corporate_v1' ? $this->corporateContentDefaults() : [];
+
         return [
             'style' => $styleKey,
             'target' => $target,
             'asset_slug' => (string) $style['asset_slug'],
             'mode' => $mode,
             'defaults' => $defaults,
+            'content_defaults' => $contentDefaults,
+            'starter_content_defaults' => $contentDefaults !== [] ? $this->starterContentDefaults(array_keys($contentDefaults)) : [],
         ];
+    }
+
+    /**
+     * Content shipped with the Corporate V1 factory, limited to fields that
+     * belong to its editable content surface. Existing customer-authored
+     * values are retained; only empty values and untouched base starter copy
+     * are adopted when this complete skin is selected.
+     *
+     * @return array<string, mixed>
+     */
+    private function corporateContentDefaults(): array
+    {
+        $defaults = SharedHeaderSchema::corporateDefaults();
+        $keys = [
+            'logo_text', 'logo_text_accent', 'logo_tagline', 'logo_badge_symbol', 'logo_url', 'logo_image',
+            'topbar_text', 'topbar_phone', 'topbar_email', 'topbar_end_text', 'topbar_end_url',
+            'topbar_show_phone', 'topbar_show_email', 'nav_links', 'menu_source',
+            'search_placeholder', 'cta_text', 'cta_url',
+            'corporate_topbar_login_label', 'corporate_topbar_login_url',
+            'corporate_lang_active', 'corporate_lang_active_url',
+            'corporate_lang_alt', 'corporate_lang_alt_url',
+            'corporate_search_title', 'corporate_search_suggestions',
+            'corporate_drawer_support_title', 'corporate_drawer_support_phone', 'corporate_drawer_support_text',
+        ];
+
+        return array_intersect_key($defaults, array_flip($keys));
+    }
+
+    /** @param list<string> $keys
+     *  @return array<string, mixed>
+     */
+    private function starterContentDefaults(array $keys): array
+    {
+        $base = SharedHeaderSchema::defaultProps('nav_header');
+
+        return array_intersect_key($base, array_flip($keys));
+    }
+
+    /** @param array<string, mixed> $props
+     *  @return array<string, mixed>
+     */
+    private function mergeCorporateFactoryContent(array $props): array
+    {
+        $corporate = $this->corporateContentDefaults();
+        $starter = $this->starterContentDefaults(array_keys($corporate));
+        $menuSource = (string) ($props['menu_source'] ?? 'custom_links');
+
+        foreach ($corporate as $key => $value) {
+            if ($key === 'nav_links') {
+                if ($menuSource !== 'custom_links') {
+                    continue;
+                }
+                $current = $props[$key] ?? null;
+                if (! is_array($current) || $current === [] || $this->isStarterNavigation($current, $starter[$key] ?? [])) {
+                    $props[$key] = $value;
+                }
+                continue;
+            }
+
+            $current = $props[$key] ?? null;
+            $isEmpty = $current === null || $current === '' || $current === [];
+            $isUntouchedStarter = array_key_exists($key, $starter) && $current === $starter[$key];
+            if ($isEmpty || $isUntouchedStarter) {
+                $props[$key] = $value;
+            }
+        }
+
+        return $props;
+    }
+
+    /** @param array<int, mixed> $candidate
+     *  @param array<int, mixed> $starter
+     */
+    private function isStarterNavigation(array $candidate, array $starter): bool
+    {
+        $signature = static function (array $links): array {
+            $out = [];
+            foreach ($links as $link) {
+                if (! is_array($link)) {
+                    continue;
+                }
+                $columns = is_array($link['mega_columns'] ?? null) ? $link['mega_columns'] : [];
+                $out[] = [
+                    trim((string) ($link['label'] ?? '')),
+                    trim((string) ($link['url'] ?? '')),
+                    trim((string) ($link['icon'] ?? '')),
+                    ! empty($link['has_mega']) || $columns !== [],
+                    count($columns),
+                ];
+            }
+
+            return $out;
+        };
+
+        return $signature($candidate) === $signature($starter);
     }
 
     /** @return array<string, mixed> */

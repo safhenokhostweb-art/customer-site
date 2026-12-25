@@ -74,7 +74,7 @@ class StructuredRepeaterAuthoringTest extends TestCase
 
         $navHeader = $registry['nav_header']['schema']['nav_links'];
         self::assertSame('repeater', $navHeader['type']);
-        self::assertSame(['label', 'url', 'icon', 'has_mega', 'mega_title', 'mega_subtitle', 'mega_columns', 'mega_banner_image', 'mega_banner_url', 'mega_banner_text', 'mega_feature_subtitle', 'mega_banner_cta', 'mega_promo_cards', 'mega_footer_text', 'mega_footer_demo_label', 'mega_footer_demo_url', 'mega_footer_cta_label', 'mega_footer_cta_text', 'mega_footer_cta_url', 'mega_footer_items', 'mega_show_desktop', 'mega_mobile_behavior'], array_keys($navHeader['fields'])); // Phase 1 (ADR-067): mega_banner_cta; ADR-084: icon, mega_promo_cards; Storefront V1: mega_feature_subtitle, mega_footer_*
+        self::assertSame(['label', 'url', 'icon', 'bg_color', 'text_color', 'has_mega', 'mega_title', 'mega_subtitle', 'mega_columns', 'mega_banner_image', 'mega_banner_url', 'mega_banner_text', 'mega_feature_subtitle', 'mega_banner_cta', 'mega_promo_cards', 'mega_footer_text', 'mega_footer_demo_label', 'mega_footer_demo_url', 'mega_footer_cta_label', 'mega_footer_cta_text', 'mega_footer_cta_url', 'mega_footer_items', 'mega_show_desktop', 'mega_mobile_behavior'], array_keys($navHeader['fields'])); // Phase 1 (ADR-067): mega_banner_cta; ADR-084: icon, mega_promo_cards; Storefront V1: mega_feature_subtitle, mega_footer_*
         // Commercial Productization fase-2: Mega Menu's columns are a real,
         // independent nested repeater (columns[].items[]) — not inferred by
         // matching duplicate column-title text.
@@ -82,7 +82,7 @@ class StructuredRepeaterAuthoringTest extends TestCase
         self::assertSame('repeater', $megaColumns['type']);
         self::assertSame(['title', 'subtitle', 'description', 'icon', 'image', 'icon_svg', 'show_all_label', 'show_all_url', 'footer_text', 'footer_url', 'cards', 'items'], array_keys($megaColumns['fields']));
         self::assertSame('repeater', $megaColumns['fields']['items']['type']);
-        self::assertSame(['label', 'url', 'icon', 'image', 'badge', 'badge_variant', 'description', 'item_type', 'plan_meta', 'plan_price', 'plan_hot'], array_keys($megaColumns['fields']['items']['fields'])); // ADR-084: item badges
+        self::assertSame(['label', 'url', 'icon', 'image', 'badge', 'badge_variant', 'description', 'item_type', 'plan_meta', 'plan_price', 'plan_hot', 'bg_color', 'text_color'], array_keys($megaColumns['fields']['items']['fields'])); // ADR-084: item badges
 
         $navFooter = $registry['nav_footer']['schema'];
         self::assertSame('repeater', $navFooter['columns']['type']);

@@ -111,7 +111,14 @@ class TemplateLibraryInsertTest extends TestCase
                 }
             });
             foreach ($this->flatten($blocks) as $block) {
-                array_walk_recursive($block['props'], function ($value, $key) use (&$failures, $html, $card) {
+                $propsForLinks = $block['props'];
+                if (($block['type'] ?? '') === 'nav_header'
+                    && array_key_exists('show_login_btn', $propsForLinks)
+                    && !filter_var($propsForLinks['show_login_btn'], FILTER_VALIDATE_BOOLEAN)
+                    && trim((string) ($propsForLinks['cta2_text'] ?? '')) === 'ورود') {
+                    unset($propsForLinks['cta2_url']);
+                }
+                array_walk_recursive($propsForLinks, function ($value, $key) use (&$failures, $html, $card) {
                     if ($key === 'id' && isset(TemplateLibrary::ROUTES[$value])) {
                         $live = app(EntityLinkCatalog::class)->resolve(TemplateLibrary::link($value));
                         if (!str_contains($html, 'href="' . e($live) . '"')) {

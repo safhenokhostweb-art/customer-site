@@ -339,7 +339,10 @@ body.tb-drag-active .tb-drop-zone {
             }
             var interactive = e.target.closest('a, button, input, select, textarea, form, [role="button"]');
             if (interactive && interactive.closest('a[href]')) e.preventDefault();
-            e.stopPropagation();
+            var isHeaderInteractive = !!e.target.closest('.tb-mega-menu-trigger, [data-tb-corp-search-open], [data-tb-corp-search-close], [data-tb-corp-drawer-open], [data-tb-corp-drawer-close], .tb-corp-drawer-acc-toggle, .tb-nav-header-toggle, .tb-nav-header-menu-close, .tb-nav-header-search-toggle, .tb-nav-header-drawer-acc-toggle');
+            if (!isHeaderInteractive) {
+                e.stopPropagation();
+            }
             var blockId = resolveTargetBlockId(blockEl);
             if (blockId) {
                 selectBlock(blockId);

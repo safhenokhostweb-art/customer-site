@@ -1785,7 +1785,28 @@ $blockEmoji   = ['scroll_to_top'=>'🔝','hero'=>'🌟','section'=>'📦','grid'
                                      resulting key order through schedulePropUpdate(). --}}
                                 <template x-if="schemaDef.type === 'array' && propKey === 'header_order'">
                                     <div dir="rtl" class="space-y-2.5" data-testid="tb-header-order">
-                                        <p class="text-[10px] text-slate-400">برای تغییر ترتیب یا جابجایی بین سطرها، هر بخش را بکشید و در سطر دلخواه رها کنید.</p>
+                                        <div class="flex items-center justify-between gap-1 bg-slate-100 rounded-lg p-1" data-testid="tb-header-rows-breakpoints">
+                                            <button type="button" @click="activeBreakpoint = 'desktop'"
+                                                :class="activeBreakpoint === 'desktop' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'"
+                                                class="flex-1 py-1 rounded-md text-[11px] font-bold transition">دسکتاپ</button>
+                                            <button type="button" @click="activeBreakpoint = 'tablet'"
+                                                :class="activeBreakpoint === 'tablet' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'"
+                                                class="relative flex-1 py-1 rounded-md text-[11px] font-bold transition">
+                                                تبلت
+                                                <span x-show="selectedBlock?.props?.header_rows_tablet && Object.keys(selectedBlock.props.header_rows_tablet).length > 0"
+                                                    class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mr-0.5"></span>
+                                            </button>
+                                            <button type="button" @click="activeBreakpoint = 'mobile'"
+                                                :class="activeBreakpoint === 'mobile' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'"
+                                                class="relative flex-1 py-1 rounded-md text-[11px] font-bold transition">
+                                                موبایل
+                                                <span x-show="selectedBlock?.props?.header_rows_mobile && Object.keys(selectedBlock.props.header_rows_mobile).length > 0"
+                                                    class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 mr-0.5"></span>
+                                            </button>
+                                        </div>
+                                        <p class="text-[10px] text-slate-400">
+                                            چیدمان فقط برای نمای <strong class="text-slate-600" x-text="activeBreakpoint === 'tablet' ? 'تبلت' : (activeBreakpoint === 'mobile' ? 'موبایل' : 'دسکتاپ')"></strong> ذخیره می‌شود و روی بقیه دستگاه‌ها اثر نمی‌گذارد.
+                                        </p>
                                         <template x-for="(row, rowIdx) in headerRowGroups()" :key="row.id">
                                             <div class="rounded-xl border p-2 transition"
                                                 :class="headerDragOverRow === row.id ? 'border-indigo-400 bg-indigo-50/40 ring-1 ring-indigo-200' : 'border-slate-200 bg-slate-50/70'"
@@ -2829,7 +2850,11 @@ function canvasEditor() {
             // Merge granted header presets into header_skin options for nav_header
             if (this.selectedBlock.type === 'nav_header' && filtered.header_skin && Array.isArray(GRANTED_HEADERS)) {
                 const grantedOptions = {};
+                const existingTitles = new Set(Object.values(filtered.header_skin.options || {}));
                 for (const h of GRANTED_HEADERS) {
+                    // Skip granted presets that duplicate an already-available
+                    // catalog skin (same title) to avoid duplicate picker entries.
+                    if (existingTitles.has(h.title)) continue;
                     const key = 'preset:' + h.slug;
                     grantedOptions[key] = h.title + ' (پیش‌تنظیم پلتفرم)';
                 }
@@ -2896,9 +2921,13 @@ function canvasEditor() {
             for (const rowDef of rowDefs) {
                 for (const k of (rowDef.default_items || [])) defaultRowOf[k] = rowDef.id;
             }
-            const storedRows = (props.header_rows && typeof props.header_rows === 'object' && !Array.isArray(props.header_rows))
-                ? props.header_rows
-                : null;
+            const rowsPropKey = this.activeBreakpoint === 'tablet'
+                ? 'header_rows_tablet'
+                : (this.activeBreakpoint === 'mobile' ? 'header_rows_mobile' : 'header_rows');
+            const rawBpRows = props[rowsPropKey];
+            const storedRows = (rawBpRows && typeof rawBpRows === 'object' && !Array.isArray(rawBpRows) && Object.keys(rawBpRows).length > 0)
+                ? rawBpRows
+                : ((props.header_rows && typeof props.header_rows === 'object' && !Array.isArray(props.header_rows)) ? props.header_rows : null);
             const rows = {};
             for (const rowId of validRowIds) rows[rowId] = [];
             const displaced = [];
@@ -2995,15 +3024,32 @@ function canvasEditor() {
                     if (!flatOrder.includes(k)) flatOrder.push(k);
                 }
             }
+            const bp = this.activeBreakpoint || 'desktop';
+            const rowsPropKey = bp === 'tablet' ? 'header_rows_tablet' : (bp === 'mobile' ? 'header_rows_mobile' : 'header_rows');
+            const orderPropKey = bp === 'tablet' ? 'header_order_tablet' : (bp === 'mobile' ? 'header_order_mobile' : 'header_order');
             if (this.selectedBlock) {
-                this.selectedBlock.props = {
-                    ...(this.selectedBlock.props && typeof this.selectedBlock.props === 'object' && !Array.isArray(this.selectedBlock.props) ? this.selectedBlock.props : {}),
-                    header_rows: nextRows,
-                    header_order: flatOrder,
-                };
+                const curProps = (this.selectedBlock.props && typeof this.selectedBlock.props === 'object' && !Array.isArray(this.selectedBlock.props)) ? this.selectedBlock.props : {};
+                const patch = { [rowsPropKey]: nextRows, [orderPropKey]: flatOrder };
+                // Isolate desktop edits from tablet & mobile: snapshot current layout
+                // before overwriting desktop so untouched breakpoints stay unchanged.
+                if (bp === 'desktop') {
+                    const prevRows = {};
+                    for (const g of groups) {
+                        if (g.id !== '__displaced') prevRows[g.id] = g.items.map(i => i.key);
+                    }
+                    if (!curProps.header_rows_tablet || Object.keys(curProps.header_rows_tablet).length === 0) {
+                        patch.header_rows_tablet = JSON.parse(JSON.stringify(prevRows));
+                        this.schedulePropUpdate('header_rows_tablet', patch.header_rows_tablet);
+                    }
+                    if (!curProps.header_rows_mobile || Object.keys(curProps.header_rows_mobile).length === 0) {
+                        patch.header_rows_mobile = JSON.parse(JSON.stringify(prevRows));
+                        this.schedulePropUpdate('header_rows_mobile', patch.header_rows_mobile);
+                    }
+                }
+                this.selectedBlock.props = { ...curProps, ...patch };
             }
-            this.schedulePropUpdate('header_rows', nextRows);
-            this.schedulePropUpdate('header_order', flatOrder, true);
+            this.schedulePropUpdate(rowsPropKey, nextRows);
+            this.schedulePropUpdate(orderPropKey, flatOrder, true);
         },
 
         openInspectorGroups: {},
@@ -3251,7 +3297,47 @@ function canvasEditor() {
                         }
                     });
                 }
-                var overwrite = data.mode === 'overwrite' && !isSameSkin && !savedSnap;
+                if (styleKey === 'corporate_v1' && data.content_defaults && typeof data.content_defaults === 'object') {
+                    var corporateContent = data.content_defaults;
+                    var starterContent = data.starter_content_defaults && typeof data.starter_content_defaults === 'object'
+                        ? data.starter_content_defaults
+                        : {};
+                    var sameNavAsStarter = function (candidate, starter) {
+                        if (!Array.isArray(candidate) || !Array.isArray(starter)) return false;
+                        var signature = function (items) {
+                            return items.filter(function (item) { return item && typeof item === 'object'; })
+                                .map(function (item) {
+                                    var columns = Array.isArray(item.mega_columns) ? item.mega_columns : [];
+                                    return [String(item.label || '').trim(), String(item.url || '').trim(), String(item.icon || '').trim(), !!item.has_mega || columns.length > 0, columns.length];
+                                });
+                        };
+                        return JSON.stringify(signature(candidate)) === JSON.stringify(signature(starter));
+                    };
+                    var hasMegaInNav = function (items) {
+                        return Array.isArray(items) && items.some(function (item) {
+                            return item && typeof item === 'object' && Array.isArray(item.mega_columns) && item.mega_columns.length > 0;
+                        });
+                    };
+                    Object.keys(corporateContent).forEach(function (k) {
+                        var current = target.props[k];
+                        var empty = current === undefined || current === null || current === '' || (Array.isArray(current) && current.length === 0);
+                        var untouchedStarter = Object.prototype.hasOwnProperty.call(starterContent, k)
+                            && JSON.stringify(current) === JSON.stringify(starterContent[k]);
+                        if (k === 'nav_links') {
+                            if ((target.props.menu_source || 'custom_links') === 'custom_links'
+                                && (empty || sameNavAsStarter(current, starterContent[k]) || (!isSameSkin && !hasMegaInNav(current)))) {
+                                target.props[k] = corporateContent[k];
+                            }
+                        } else if (k === 'logo_image') {
+                            if (!isSameSkin) {
+                                target.props[k] = corporateContent[k];
+                            }
+                        } else if (empty || untouchedStarter || !isSameSkin) {
+                            target.props[k] = corporateContent[k];
+                        }
+                    });
+                }
+                var overwrite = data.mode === 'overwrite' && (!isSameSkin || styleKey === 'corporate_v1') && !savedSnap;
                 Object.keys(data.defaults).forEach(function (propKey) {
                     if (contentKeys[propKey]) return;
                     if (propKey.indexOf('nav_menus_') === 0 || propKey.indexOf('mega_menu_items_') === 0) return;
