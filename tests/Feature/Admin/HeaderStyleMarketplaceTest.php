@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use SaaSPlatform\ThemeRuntime\Access\AssetRef;
 use SaaSPlatform\ThemeRuntime\Access\SiteAssetEntitlements;
 use SaaSPlatform\ThemeRuntime\Header\HeaderSkinPolicy;
+use SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema;
 use Tests\TestCase;
 
 class HeaderStyleMarketplaceTest extends TestCase
@@ -317,6 +318,73 @@ class HeaderStyleMarketplaceTest extends TestCase
         $this->assertSame('تماس با ما', $props['cta_text']);
         $this->assertCount(2, $props['nav_links']);
         $this->assertSame('telegram', $props['social_links'][0]['network']);
+    }
+
+    public function test_corporate_apply_adopts_factory_menu_for_untouched_base_header_and_exposes_content_defaults(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->seedDraftHeader();
+
+        $draft = json_decode((string) Setting::get('active_canvas_theme_data'), true);
+        $draft['header_variants'][0]['blocks'][0]['props']['nav_links'] = SharedHeaderSchema::defaultProps('nav_header')['nav_links'];
+        Setting::set('canvas_draft_data', json_encode($draft, JSON_UNESCAPED_UNICODE), 'theme');
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('canvasMarketplaceAssets')->once()->andReturn(['headers' => []]);
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::none());
+
+        $defaults = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.header-style-defaults'), [
+            'style' => 'header-corporate-v1',
+            'target' => 'both',
+        ]);
+        $defaults->assertOk()
+            ->assertJsonPath('style', 'corporate_v1')
+            ->assertJsonPath('content_defaults.logo_text', 'پارس نوین')
+            ->assertJsonPath('content_defaults.nav_links.1.label', 'خدمات');
+
+        $response = $this->postJson(route('admin.canvas-marketplace.apply-header-style'), [
+            'asset_kind' => AssetRef::KIND_HEADER,
+            'asset_key' => 'header-corporate-v1',
+        ]);
+        $response->assertOk()->assertJsonPath('success', true);
+
+        $saved = json_decode((string) Setting::get('canvas_draft_data'), true);
+        $props = $saved['header_variants'][0]['blocks'][0]['props'];
+        $this->assertSame('corporate_v1', $props['header_skin']);
+        $this->assertSame('header-corporate-v1', $props['_preset_slug']);
+        $this->assertSame('فروشگاه مشتری', $props['logo_text']); // customer-authored identity stays intact
+        $this->assertSame('تماس با ما', $props['cta_text']); // customer-authored content stays intact
+        $this->assertCount(7, $props['nav_links']);
+        $this->assertSame('خدمات', $props['nav_links'][1]['label']);
+        $this->assertTrue($props['nav_links'][1]['has_mega']);
+    }
+
+    public function test_corporate_apply_preserves_a_customer_authored_navigation_menu(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->seedDraftHeader();
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('canvasMarketplaceAssets')->once()->andReturn(['headers' => []]);
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(SiteAssetEntitlements::none());
+
+        $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-header-style'), [
+            'asset_kind' => AssetRef::KIND_HEADER,
+            'asset_key' => 'header-corporate-v1',
+        ]);
+        $response->assertOk();
+
+        $saved = json_decode((string) Setting::get('canvas_draft_data'), true);
+        $props = $saved['header_variants'][0]['blocks'][0]['props'];
+        $this->assertSame('corporate_v1', $props['header_skin']);
+        $this->assertSame([
+            ['label' => 'خانه', 'url' => '/'],
+            ['label' => 'محصولات', 'url' => '/shop'],
+        ], $props['nav_links']);
     }
 
     public function test_apply_header_style_can_target_top_header_or_mobile_bottom_bar_independently(): void
