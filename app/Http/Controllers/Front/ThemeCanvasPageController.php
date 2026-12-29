@@ -157,15 +157,33 @@ class ThemeCanvasPageController extends Controller
         $title  = $page['title'] ?? $fallbackTitle;
         $title  = is_string($title) ? $title : $fallbackTitle;
 
+        $usePublicAdapter = (bool) config('theme_runtime.corporate_v1_public_adapter', false);
+        $hostContext = app(\App\Services\ThemeCanvas\HostRuntimeContextBuilder::class)->build(
+            cartAssetsHostOwned: true,
+            cartCount: 0,
+        );
+
         $document = $this->runtimeDocument
             ->forMode(ThemeRuntimeDocument::MODE_PUBLIC)
             ->build(
-            $themeData,
-            $blocks,
-            $title,
-            $pageKey,
-            layoutPage: $layoutPage,
+                $themeData,
+                $blocks,
+                $title,
+                $pageKey,
+                layoutPage: $layoutPage,
+                extraRendererContext: $hostContext,
+                useHeaderTemplateAdapter: $usePublicAdapter,
             );
+
+        if ($usePublicAdapter && isset($document['headerHtml']) && is_string($document['headerHtml'])) {
+            // Host Layout (layouts/canvas-theme.blade.php:621) owns cart.js delivery.
+            $document['headerHtml'] = (string) preg_replace(
+                '#<script data-tb-block-asset="cart">.*?</script>#s',
+                '',
+                $document['headerHtml'],
+                1
+            );
+        }
 
         $seoMeta = $this->seo->canvasPage($page, $blocks, $fallbackTitle);
 
@@ -216,7 +234,14 @@ class ThemeCanvasPageController extends Controller
         // media-bearing block as renderBlocks() below discovers them.
         $this->renderer->preloadMediaFor($headerBlocks, $footerBlocks, $blocks);
 
-        $headerHtml = $this->renderer->renderBlocks($headerBlocks);
+        $usePublicAdapter = (bool) config('theme_runtime.corporate_v1_public_adapter', false);
+        $headerHtml = $usePublicAdapter
+            ? $this->renderer->withHeaderTemplateAdapter(fn ($r): string => $r->renderBlocks($headerBlocks))
+            : $this->renderer->renderBlocks($headerBlocks);
+        if ($usePublicAdapter) {
+            // Host Layout (layouts/canvas-theme.blade.php:621) owns cart.js delivery.
+            $headerHtml = (string) preg_replace('#<script data-tb-block-asset="cart">.*?</script>#s', '', $headerHtml, 1);
+        }
         $footerHtml = $this->renderer->renderBlocks($footerBlocks);
         $contentHtml = $this->renderer->renderBlocks($blocks);
 
@@ -350,7 +375,11 @@ class ThemeCanvasPageController extends Controller
     private function prepareRenderer(array $themeData): void
     {
         $this->renderer->setThemeData($themeData);
-        $this->renderer->setContext([
+        $hostContext = app(\App\Services\ThemeCanvas\HostRuntimeContextBuilder::class)->build(
+            cartAssetsHostOwned: true,
+            cartCount: 0,
+        );
+        $this->renderer->setContext(array_replace($hostContext, [
             'menu_html' => $this->menuService->renderMenuHtml('primary', admin: false),
             'footer_menu_html' => $this->menuService->renderMenuHtml('footer', admin: false),
             'site_name' => SiteHelper::siteName(),
@@ -359,7 +388,7 @@ class ThemeCanvasPageController extends Controller
             // real render path already uses, not a second logo-resolution
             // implementation.
             'site_logo_html' => view('components.site-brand', ['class' => 'tb-nav-header-logo'])->render(),
-        ]);
+        ]));
     }
 
     // ── Theme data ────────────────────────────────────────────────────────────

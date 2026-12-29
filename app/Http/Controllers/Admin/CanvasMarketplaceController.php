@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Services\AssetProvisioning\AssetEntitlementClient;
 use App\Services\Canvas\CanvasAssetChangeSyncService;
 use App\Services\Canvas\HeaderStyleService;
+use App\Services\Canvas\RegionStyleService;
 use App\Services\PlatformApiService;
 use App\Services\ThemeCanvas\ThemeRuntimeDocument;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -28,6 +29,7 @@ class CanvasMarketplaceController extends Controller
         protected AssetEntitlementClient $entitlements,
         protected CanvasAssetChangeSyncService $changes,
         protected HeaderStyleService $headerStyles,
+        protected RegionStyleService $regionStyles,
     ) {}
 
     public function index(Request $request): View|\Illuminate\Http\Response
@@ -418,6 +420,8 @@ class CanvasMarketplaceController extends Controller
 
             $blocks = $this->headerStyles->preparePreviewBlocks($item, $theme);
             $themeData = $this->previewThemeData($blocks, $item, $slug);
+            $useAdapterForPreview = $styleKey === 'corporate_v1' || $slug === 'header-corporate-v1';
+            $previewRuntimeContext = $useAdapterForPreview ? $this->buildTrustedPreviewContext() : [];
 
             /** @var ThemeRuntimeDocument $document */
             $document = app(ThemeRuntimeDocument::class);
@@ -428,7 +432,21 @@ class CanvasMarketplaceController extends Controller
                 'marketplace-header-preview',
                 editorPreview: false,
                 renderChrome: true,
+                extraRendererContext: $previewRuntimeContext,
+                useHeaderTemplateAdapter: $useAdapterForPreview,
             );
+
+            // Host Layout (layouts/canvas-theme.blade.php:621) owns cart.js delivery
+            // for full-page marketplace previews. Strip any Adapter-emitted copy from
+            // headerHtml so the final HTML ships exactly one cart.js script.
+            if ($useAdapterForPreview && ! empty($previewRuntimeContext['cart_assets_host_owned']) && isset($viewData['headerHtml']) && is_string($viewData['headerHtml'])) {
+                $viewData['headerHtml'] = (string) preg_replace(
+                    '#<script data-tb-block-asset="cart">.*?</script>#s',
+                    '',
+                    $viewData['headerHtml'],
+                    1
+                );
+            }
 
             $viewData['contentHtml'] = view('admin.canvas-marketplace.partials.header-demo', [
                 'watermark' => $watermark,
@@ -461,6 +479,21 @@ class CanvasMarketplaceController extends Controller
     }
 
     /**
+     * Build trusted, read-only runtime context for Corporate V1 marketplace
+     * preview via the shared HostRuntimeContextBuilder. Never reads
+     * operational values from block props or client request parameters.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildTrustedPreviewContext(): array
+    {
+        return app(\App\Services\ThemeCanvas\HostRuntimeContextBuilder::class)->build(
+            cartAssetsHostOwned: true,
+            cartCount: 0,
+        );
+    }
+
+    /**
      * POST /admin/canvas-marketplace/apply-header-style
      *
      * Applies the purchased style to the canonical nav_header in the draft,
@@ -474,10 +507,33 @@ class CanvasMarketplaceController extends Controller
             'target' => 'nullable|string|in:both,top_header,mobile_bottom_bar',
         ]);
 
+        // Strict real-boolean check: never coerce strings ("true"/"false"),
+        // integers (1/0), null, arrays, or objects into an opt-in.
+        $allInput = $request->all();
+        $fillEmptyWithDemoContent = false;
+        if (array_key_exists('fill_empty_with_demo_content', $allInput)) {
+            $rawOptIn = $allInput['fill_empty_with_demo_content'];
+            if (! is_bool($rawOptIn)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'پارامتر fill_empty_with_demo_content باید فقط مقدار boolean واقعی (true یا false) باشد.',
+                    'errors' => [
+                        'fill_empty_with_demo_content' => ['فقط مقدار boolean واقعی پذیرفته می‌شود.'],
+                    ],
+                ], 422);
+            }
+            $fillEmptyWithDemoContent = $rawOptIn;
+        }
+
         $target = (string) ($data['target'] ?? HeaderStyleCatalog::TARGET_BOTH);
 
         try {
-            $result = $this->headerStyles->apply((string) $data['asset_key'], auth()->id(), $target);
+            $result = $this->headerStyles->apply(
+                (string) $data['asset_key'],
+                auth()->id(),
+                $target,
+                $fillEmptyWithDemoContent,
+            );
 
             $targetMessage = match ($target) {
                 HeaderStyleCatalog::TARGET_TOP_HEADER => 'پوسته با موفقیت روی منوی بالا اعمال شد.',
@@ -546,6 +602,88 @@ class CanvasMarketplaceController extends Controller
                 'success' => false,
                 'message' => 'خطا در دریافت تنظیمات پیش‌فرض پوسته.',
             ], 422);
+        }
+    }
+
+    /**
+     * Generic editor defaults endpoint. Legacy header-style-defaults remains
+     * untouched so existing clients retain its exact response contract.
+     */
+    public function regionStyleDefaults(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'region' => 'nullable|string|in:header,footer,section',
+            'style' => 'nullable|string|max:120',
+            'header_style_key' => 'nullable|string|max:120',
+            'region_style_key' => 'nullable|string|max:120',
+            'target' => 'nullable|string|in:both,top_header,mobile_bottom_bar',
+            'header_style_target' => 'nullable|string|in:both,top_header,mobile_bottom_bar',
+            'region_style_target' => 'nullable|string|in:both,top_header,mobile_bottom_bar',
+        ]);
+        $region = (string) ($data['region'] ?? 'header');
+        $styleKey = (string) ($data['region_style_key'] ?? $data['header_style_key'] ?? $data['style'] ?? '');
+        if ($styleKey === '') {
+            return response()->json(['success' => false, 'message' => 'کلید استایل الزامی است.'], 422);
+        }
+        $target = (string) ($data['region_style_target'] ?? $data['header_style_target'] ?? $data['target'] ?? 'both');
+
+        try {
+            $defaults = $this->regionStyles->defaultProps($region, $styleKey, $target);
+
+            return response()->json([
+                'success' => true,
+                'region' => $region,
+                'style' => $this->regionStyles->normalizeStyleKey($region, [$region . '_skin' => $styleKey]),
+                'target' => $target,
+                'defaults' => $defaults,
+            ]);
+        } catch (AuthorizationException $e) {
+            return response()->json(['success' => false, 'message' => 'این استایل برای سایت شما فعال نیست.'], 403);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage(), 'errors' => $e->errors()], 422);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('regionStyleDefaults failed: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'خطا در دریافت تنظیمات استایل.'], 422);
+        }
+    }
+
+    /** Apply an allow-listed region style to client-held editor props. */
+    public function applyRegionStyle(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'region' => 'required|string|in:header,footer,section',
+            'style' => 'nullable|string|max:120',
+            'header_style_key' => 'nullable|string|max:120',
+            'region_style_key' => 'nullable|string|max:120',
+            'props' => 'required|array',
+            'target' => 'nullable|string|in:both,top_header,mobile_bottom_bar',
+            'header_style_target' => 'nullable|string|in:both,top_header,mobile_bottom_bar',
+            'region_style_target' => 'nullable|string|in:both,top_header,mobile_bottom_bar',
+        ]);
+        $region = (string) $data['region'];
+        $styleKey = (string) ($data['region_style_key'] ?? $data['header_style_key'] ?? $data['style'] ?? '');
+        if ($styleKey === '') {
+            return response()->json(['success' => false, 'message' => 'کلید استایل الزامی است.'], 422);
+        }
+        $target = (string) ($data['region_style_target'] ?? $data['header_style_target'] ?? $data['target'] ?? 'both');
+
+        try {
+            $props = $this->regionStyles->applyStyle($region, $data['props'], $styleKey, null, $target);
+
+            return response()->json([
+                'success' => true,
+                'region' => $region,
+                'style' => $this->regionStyles->normalizeStyleKey($region, $props),
+                'target' => $target,
+                'props' => $props,
+            ]);
+        } catch (AuthorizationException $e) {
+            return response()->json(['success' => false, 'message' => 'این استایل برای سایت شما فعال نیست.'], 403);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage(), 'errors' => $e->errors()], 422);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('applyRegionStyle failed: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'خطا در اعمال استایل.'], 422);
         }
     }
 

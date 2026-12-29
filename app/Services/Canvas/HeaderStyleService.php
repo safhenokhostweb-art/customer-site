@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use SaaSPlatform\ThemeRuntime\Header\HeaderStyleCatalog;
+use SaaSPlatform\ThemeRuntime\Header\HeaderStyleRegistry;
 use SaaSPlatform\ThemeRuntime\Header\SharedHeaderSchema;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -117,8 +118,12 @@ class HeaderStyleService
      *
      * @return array<string, mixed>
      */
-    public function apply(string $keyOrSlug, ?int $actorId = null, string $target = HeaderStyleCatalog::TARGET_BOTH): array
-    {
+    public function apply(
+        string $keyOrSlug,
+        ?int $actorId = null,
+        string $target = HeaderStyleCatalog::TARGET_BOTH,
+        bool $fillEmptyWithDemoContent = false,
+    ): array {
         $target = HeaderStyleCatalog::normalizeTarget($target);
         $style = HeaderStyleCatalog::find($keyOrSlug);
         if ($style === null || ! HeaderStyleCatalog::isSelectable((string) $style['key'])) {
@@ -133,6 +138,12 @@ class HeaderStyleService
         $site = $this->entitlements->current(true);
         if (! HeaderStyleCatalog::isAllowed($styleKey, $site)) {
             throw new AuthorizationException('این استایل برای سایت شما فعال نیست.');
+        }
+
+        if (HeaderStyleRegistry::has($styleKey) && ! HeaderStyleRegistry::isCompatible($styleKey, HeaderStyleCatalog::BASE_VERSION)) {
+            throw ValidationException::withMessages([
+                'asset_key' => 'این استایل هدر با نسخه فعلی هدر پایه سازگار نیست.',
+            ]);
         }
 
         // A catalog skin (e.g. the free `header-sanobar-net`) may have no
@@ -195,7 +206,7 @@ class HeaderStyleService
             $props[$propKeyStr] = $value;
         }
 
-        if ($target !== HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR && $styleKey === 'corporate_v1') {
+        if ($fillEmptyWithDemoContent && $target !== HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR && $styleKey === 'corporate_v1') {
             $props = $this->mergeCorporateFactoryContent($props);
         }
 
@@ -321,6 +332,51 @@ class HeaderStyleService
     }
 
     /**
+     * Apply the header style payload to a single block without persisting it.
+     * The marketplace's persistent apply() path remains unchanged; editor-side
+     * region style dispatch uses this method to share the same catalog rules.
+     *
+     * @param array<string,mixed> $props
+     * @return array<string,mixed>
+     */
+    public function applyStyleToProps(
+        array $props,
+        string $keyOrSlug,
+        string $target = HeaderStyleCatalog::TARGET_BOTH,
+        bool $fillEmptyWithDemoContent = false,
+    ): array {
+        $data = $this->defaultsFor($keyOrSlug, $target);
+        $overwrite = ($data['mode'] ?? 'fill') === 'overwrite';
+
+        foreach (($data['defaults'] ?? []) as $key => $value) {
+            if ($overwrite || ! array_key_exists($key, $props) || $props[$key] === null) {
+                $props[$key] = $value;
+            }
+        }
+
+        $styleKey = (string) $data['style'];
+        if ($fillEmptyWithDemoContent && $target !== HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR && $styleKey === 'corporate_v1') {
+            $props = $this->mergeCorporateFactoryContent($props);
+        }
+
+        if ($target !== HeaderStyleCatalog::TARGET_MOBILE_BOTTOM_BAR) {
+            $props['header_skin'] = $styleKey;
+            $props['_preset_slug'] = (string) $data['asset_slug'];
+        } else {
+            $props['mobile_bottom_bar_enable'] = true;
+            if (! is_array($props['mobile_bottom_bar_items'] ?? null) || $props['mobile_bottom_bar_items'] === []) {
+                $props['mobile_bottom_bar_items'] = SharedHeaderSchema::defaultMobileBottomBarItems();
+            }
+        }
+
+        if (($props['custom_render_mode'] ?? null) === 'full_fidelity') {
+            $props = \SaaSPlatform\ThemeRuntime\Fidelity\FidelityDescriptor::normalizeProps($props);
+        }
+
+        return $props;
+    }
+
+    /**
      * Content shipped with the Corporate V1 factory, limited to fields that
      * belong to its editable content surface. Existing customer-authored
      * values are retained; only empty values and untouched base starter copy
@@ -356,33 +412,32 @@ class HeaderStyleService
         return array_intersect_key($base, array_flip($keys));
     }
 
-    /** @param array<string, mixed> $props
-     *  @return array<string, mixed>
+    /**
+     * Opt-in demo content backfill for Corporate V1.
+     *
+     * Without reliable per-field ownership metadata, this method MUST NEVER
+     * overwrite existing keys — including intentional empty strings, nulls,
+     * empty arrays, or values that happen to match base starter copy. Only
+     * keys that are genuinely absent from `$props` are filled.
+     *
+     * @param array<string, mixed> $props
+     * @return array<string, mixed>
      */
     private function mergeCorporateFactoryContent(array $props): array
     {
         $corporate = $this->corporateContentDefaults();
-        $starter = $this->starterContentDefaults(array_keys($corporate));
         $menuSource = (string) ($props['menu_source'] ?? 'custom_links');
 
         foreach ($corporate as $key => $value) {
-            if ($key === 'nav_links') {
-                if ($menuSource !== 'custom_links') {
-                    continue;
-                }
-                $current = $props[$key] ?? null;
-                if (! is_array($current) || $current === [] || $this->isStarterNavigation($current, $starter[$key] ?? [])) {
-                    $props[$key] = $value;
-                }
+            if ($key === 'nav_links' && $menuSource !== 'custom_links') {
                 continue;
             }
 
-            $current = $props[$key] ?? null;
-            $isEmpty = $current === null || $current === '' || $current === [];
-            $isUntouchedStarter = array_key_exists($key, $starter) && $current === $starter[$key];
-            if ($isEmpty || $isUntouchedStarter) {
-                $props[$key] = $value;
+            if (array_key_exists($key, $props)) {
+                continue;
             }
+
+            $props[$key] = $value;
         }
 
         return $props;

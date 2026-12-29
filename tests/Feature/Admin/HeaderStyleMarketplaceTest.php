@@ -320,13 +320,14 @@ class HeaderStyleMarketplaceTest extends TestCase
         $this->assertSame('telegram', $props['social_links'][0]['network']);
     }
 
-    public function test_corporate_apply_adopts_factory_menu_for_untouched_base_header_and_exposes_content_defaults(): void
+    public function test_corporate_apply_preserves_starter_menu_by_default_and_exposes_content_defaults(): void
     {
         $admin = $this->makeAdmin();
         $this->seedDraftHeader();
 
+        $starterNav = SharedHeaderSchema::defaultProps('nav_header')['nav_links'];
         $draft = json_decode((string) Setting::get('active_canvas_theme_data'), true);
-        $draft['header_variants'][0]['blocks'][0]['props']['nav_links'] = SharedHeaderSchema::defaultProps('nav_header')['nav_links'];
+        $draft['header_variants'][0]['blocks'][0]['props']['nav_links'] = $starterNav;
         Setting::set('canvas_draft_data', json_encode($draft, JSON_UNESCAPED_UNICODE), 'theme');
 
         $platform = $this->mock(PlatformApiService::class);
@@ -344,6 +345,7 @@ class HeaderStyleMarketplaceTest extends TestCase
             ->assertJsonPath('content_defaults.logo_text', 'پارس نوین')
             ->assertJsonPath('content_defaults.nav_links.1.label', 'خدمات');
 
+        // Default Apply (no opt-in flag) is strictly Style-only: even starter nav_links stay untouched.
         $response = $this->postJson(route('admin.canvas-marketplace.apply-header-style'), [
             'asset_kind' => AssetRef::KIND_HEADER,
             'asset_key' => 'header-corporate-v1',
@@ -354,11 +356,9 @@ class HeaderStyleMarketplaceTest extends TestCase
         $props = $saved['header_variants'][0]['blocks'][0]['props'];
         $this->assertSame('corporate_v1', $props['header_skin']);
         $this->assertSame('header-corporate-v1', $props['_preset_slug']);
-        $this->assertSame('فروشگاه مشتری', $props['logo_text']); // customer-authored identity stays intact
-        $this->assertSame('تماس با ما', $props['cta_text']); // customer-authored content stays intact
-        $this->assertCount(7, $props['nav_links']);
-        $this->assertSame('خدمات', $props['nav_links'][1]['label']);
-        $this->assertTrue($props['nav_links'][1]['has_mega']);
+        $this->assertSame('فروشگاه مشتری', $props['logo_text']);
+        $this->assertSame('تماس با ما', $props['cta_text']);
+        $this->assertSame($starterNav, $props['nav_links']);
     }
 
     public function test_corporate_apply_preserves_a_customer_authored_navigation_menu(): void
@@ -435,5 +435,191 @@ class HeaderStyleMarketplaceTest extends TestCase
         $this->assertSame('', $mbbProps['mobile_bottom_bar_bg']);
         $this->assertSame(56, $mbbProps['mobile_bottom_bar_height']);
         $this->assertSame('خانه مشتری', $mbbProps['mobile_bottom_bar_items'][0]['label']);
+    }
+
+    public function test_region_style_apply_preserves_footer_content_and_full_fidelity_section_metadata(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->mock(PlatformApiService::class)->shouldNotReceive('canvasMarketplaceAssets');
+        $this->mock(AssetEntitlementClient::class)
+            ->shouldReceive('current')
+            ->andReturn(SiteAssetEntitlements::none());
+
+        $footer = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-region-style'), [
+            'region' => 'footer',
+            'region_style_key' => 'default',
+            'region_style_target' => 'both',
+            'props' => [
+                'brand_name' => 'فروشگاه مشتری',
+                'menu_source' => 'custom_links',
+                'menu_id' => 42,
+            ],
+        ]);
+        $footer->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('region', 'footer')
+            ->assertJsonPath('props.brand_name', 'فروشگاه مشتری')
+            ->assertJsonPath('props.menu_source', 'custom_links')
+            ->assertJsonPath('props.menu_id', 42)
+            ->assertJsonPath('props.footer_skin', 'default');
+
+        $section = $this->postJson(route('admin.canvas-marketplace.apply-region-style'), [
+            'region' => 'section',
+            'style' => 'default',
+            'props' => [
+                'heading' => 'عنوان نوشته‌شده توسط مشتری',
+                'custom_render_mode' => 'full_fidelity',
+                'custom_html' => '<section><h2>Offer</h2></section>',
+                'custom_css' => ':root { --section-accent: #123456; }',
+                'custom_js' => 'window.sectionReady = true;',
+            ],
+        ]);
+        $section->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('region', 'section')
+            ->assertJsonPath('props.heading', 'عنوان نوشته‌شده توسط مشتری')
+            ->assertJsonPath('props.custom_render_mode', 'full_fidelity')
+            ->assertJsonPath('props.custom_html', '<section><h2>Offer</h2></section>')
+            ->assertJsonPath('props.custom_css', ':root { --section-accent: #123456; }')
+            ->assertJsonPath('props.custom_js', 'window.sectionReady = true;')
+            ->assertJsonPath('props.custom_css_vars.0.name', '--section-accent')
+            ->assertJsonPath('props.custom_css_vars.0.value', '#123456');
+
+        $legacyHeaderDefaults = $this->postJson(route('admin.canvas-marketplace.region-style-defaults'), [
+            'header_style_key' => 'default',
+            'header_style_target' => 'both',
+        ]);
+        $legacyHeaderDefaults->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('region', 'header')
+            ->assertJsonPath('style', 'default');
+
+        $corporateApply = $this->postJson(route('admin.canvas-marketplace.apply-region-style'), [
+            'region' => 'header',
+            'header_style_key' => 'header-corporate-v1',
+            'header_style_target' => 'both',
+            'props' => [
+                'header_skin' => 'default',
+                'logo_text' => 'نام برند مشتری',
+                'nav_links' => SharedHeaderSchema::defaultProps('nav_header')['nav_links'],
+            ],
+        ]);
+        $corporateApply->assertOk()
+            ->assertJsonPath('props.header_skin', 'corporate_v1')
+            ->assertJsonPath('props.logo_text', 'نام برند مشتری')
+            ->assertJsonCount(count(SharedHeaderSchema::defaultProps('nav_header')['nav_links']), 'props.nav_links');
+    }
+
+    public function test_footer_style_pack_requires_a_grant_and_preserves_brand_and_menu_content(): void
+    {
+        $admin = $this->makeAdmin();
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('canvasMarketplaceAssets')->once()->andReturn([
+            'footers' => [[
+                'slug' => 'footer-minimal',
+                'blocks' => [[
+                    'type' => 'nav_footer',
+                    'props' => [
+                        'brand_name' => 'Factory brand',
+                        'menu_source' => 'factory_menu',
+                        'minimal_background' => '#111827',
+                        'columns' => 6,
+                    ],
+                ]],
+            ]],
+        ]);
+        $this->mock(AssetEntitlementClient::class)
+            ->shouldReceive('current')
+            ->andReturn(SiteAssetEntitlements::make(null, [], ['footer:footer-minimal']));
+
+        $response = $this->actingAs($admin)->postJson(route('admin.canvas-marketplace.apply-region-style'), [
+            'region' => 'footer',
+            'style' => 'footer-minimal',
+            'props' => [
+                'brand_name' => 'فروشگاه خودم',
+                'menu_source' => 'custom_links',
+                'menu_id' => 9,
+                'columns' => 2,
+            ],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('props.brand_name', 'فروشگاه خودم')
+            ->assertJsonPath('props.menu_source', 'custom_links')
+            ->assertJsonPath('props.menu_id', 9)
+            ->assertJsonPath('props.columns', 2)
+            ->assertJsonPath('props.minimal_background', '#111827');
+    }
+
+    public function test_granted_header_asset_appears_in_template_library_and_auto_applies_style(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->seedDraftHeader();
+
+        $platform = $this->mock(PlatformApiService::class);
+        $platform->shouldReceive('canvasMarketplaceAssets')->twice()->andReturn([
+            'headers' => [[
+                'slug' => 'header-corporate-v1',
+                'title' => 'هدر شرکتی شماره ۱ — پارس نوین',
+                'description' => 'هدر شرکتی پارس نوین',
+                'category_label' => 'ناوبری',
+                'access_type' => 'free',
+                'blocks' => [[
+                    'id' => 'corp_1',
+                    'type' => 'nav_header',
+                    'props' => [
+                        'header_skin' => 'corporate_v1',
+                        'custom_render_mode' => 'canonical',
+                        'logo_text' => 'پارس نوین',
+                        'cta_text' => 'درخواست مشاوره رایگان',
+                        'menu_align' => 'start',
+                        'nav_links' => [
+                            ['label' => 'خانه', 'url' => '/', 'has_mega' => false],
+                            [
+                                'label' => 'خدمات',
+                                'url' => '#',
+                                'has_mega' => true,
+                                'mega_enabled' => true,
+                                'mega_columns' => [[
+                                    'title' => 'راهکارها',
+                                    'items' => [['label' => 'اتوماسیون', 'url' => '#']],
+                                ]],
+                            ],
+                        ],
+                    ],
+                ]],
+            ]],
+        ]);
+
+        $entitlements = $this->mock(AssetEntitlementClient::class);
+        $entitlements->shouldReceive('current')->andReturn(
+            SiteAssetEntitlements::make(null, [], ['header:header-corporate-v1'])
+        );
+
+        $list = $this->actingAs($admin)->getJson(route('admin.theme-design.canvas.templates', [
+            'type' => 'header',
+            'search' => 'پارس نوین',
+        ]));
+        $list->assertOk();
+        $ids = collect($list->json('templates'))->pluck('id')->all();
+        $this->assertContains('remote:header:header-corporate-v1', $ids);
+
+        $insert = $this->actingAs($admin)->postJson(route('admin.theme-design.canvas.insert-template'), [
+            'template_id' => 'remote:header:header-corporate-v1',
+        ]);
+        $insert->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('zone', 'header');
+
+        $props = $insert->json('blocks.0.props');
+        $this->assertSame('corporate_v1', $props['header_skin']);
+        $this->assertSame('header-corporate-v1', $props['_preset_slug']);
+        $this->assertSame('canonical', $props['custom_render_mode']);
+        $this->assertSame('فروشگاه مشتری', $props['logo_text']);
+        $this->assertSame('تماس با ما', $props['cta_text']);
+        $this->assertSame('', $props['custom_css'] ?? '');
+        $this->assertSame('خدمات', $props['nav_links'][1]['label']);
+        $this->assertTrue($props['nav_links'][1]['has_mega']);
     }
 }

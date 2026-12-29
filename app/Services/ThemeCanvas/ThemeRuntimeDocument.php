@@ -78,6 +78,8 @@ class ThemeRuntimeDocument
         ?string $editorRegion = null,
         ?Page $layoutPage = null,
         bool $renderChrome = true,
+        array $extraRendererContext = [],
+        bool $useHeaderTemplateAdapter = false,
     ): array {
         $editorPreview = $this->mode === self::MODE_EDITOR && $editorPreview;
         $headerBlocks = $renderChrome && $editorRegion === null
@@ -108,8 +110,16 @@ class ThemeRuntimeDocument
 
         $resolvedBindings = $this->dataBindings->resolveBlockLists($headerBlocks, $footerBlocks, $blocks);
         $rendererContext = $this->prepareRenderer($themeData, false, $resolvedBindings);
+        if ($extraRendererContext !== []) {
+            $rendererContext = array_replace($rendererContext, $extraRendererContext);
+            $this->renderer->setContext($rendererContext);
+        }
         $this->renderer->preloadMediaFor($headerBlocks, $footerBlocks, $blocks);
-        $headerHtml = $this->renderer->renderBlocks($headerBlocks);
+        $headerHtml = $useHeaderTemplateAdapter
+            ? $this->renderer->withHeaderTemplateAdapter(
+                fn (ThemeCanvasRenderer $r): string => $r->renderBlocks($headerBlocks)
+            )
+            : $this->renderer->renderBlocks($headerBlocks);
         $footerHtml = $this->renderer->renderBlocks($footerBlocks);
 
         if ($editorPreview) {

@@ -108,6 +108,8 @@ window.canvasMarketplacePage = function () {
         headerPreviewUrl: '',
         headerApplyError: '',
         headerApplyTarget: 'both',
+        headerApplyFillEmptyDemo: false,
+        headerApplyBusy: false,
         headerPreviewBase: cfg.headerPreviewBase || '',
         openChangelog(item) {
             this.selectedChangelog = item;
@@ -122,6 +124,8 @@ window.canvasMarketplacePage = function () {
             this.headerPreviewDevice = 'desktop';
             this.headerPreviewTheme = 'light';
             this.headerApplyError = '';
+            this.headerApplyFillEmptyDemo = false;
+            this.headerApplyBusy = false;
             this.refreshHeaderPreview();
             this.showHeaderPreviewModal = true;
         },
@@ -150,7 +154,8 @@ window.canvasMarketplacePage = function () {
             win.scrollTo({ top: Math.max(win.innerHeight * 1.15, 640), behavior: 'smooth' });
         },
         async applyHeaderPreview() {
-            if (!this.headerPreview?.slug) return;
+            if (!this.headerPreview?.slug || this.headerApplyBusy) return;
+            this.headerApplyBusy = true;
             this.headerApplyError = '';
             const token = document.querySelector('meta[name=csrf-token]')?.content || cfg.csrfToken;
             try {
@@ -164,7 +169,8 @@ window.canvasMarketplacePage = function () {
                     body: JSON.stringify({
                         asset_kind: 'header',
                         asset_key: this.headerPreview.slug,
-                        target: this.headerApplyTarget || 'both'
+                        target: this.headerApplyTarget || 'both',
+                        fill_empty_with_demo_content: this.headerApplyFillEmptyDemo === true
                     })
                 });
                 const data = await response.json();
@@ -175,6 +181,8 @@ window.canvasMarketplacePage = function () {
                 this.headerApplyError = data.message || 'اعمال پوسته انجام نشد.';
             } catch (e) {
                 this.headerApplyError = 'ارتباط با سرور برقرار نشد.';
+            } finally {
+                this.headerApplyBusy = false;
             }
         }
     };
@@ -999,9 +1007,21 @@ window.canvasMarketplacePage = function () {
             <p x-show="headerApplyError" x-text="headerApplyError" class="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
 
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
-                <p class="text-xs text-gray-500">
-                    پیش‌نمایش فقط‌خواندنی است. اعمال روی هدر پایه، محتوای فعلی شما را حفظ می‌کند و یک نسخه قابل بازگردانی ثبت می‌شود.
-                </p>
+                <div class="space-y-1.5 max-w-xl">
+                    <p class="text-xs text-gray-500">
+                        پیش‌نمایش فقط‌خواندنی است. حالت پیش‌فرض <strong>فقط استایل</strong> را اعمال می‌کند و تمام محتوای فعلی شما حفظ می‌شود.
+                    </p>
+                    <template x-if="headerPreview?.is_granted">
+                        <label class="flex items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 cursor-pointer">
+                            <input type="checkbox" x-model="headerApplyFillEmptyDemo"
+                                   class="mt-0.5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500">
+                            <span class="text-xs leading-5 text-gray-700">
+                                <span class="font-bold text-gray-900">تکمیل فیلدهای مقداردهی‌نشده با محتوای نمونه</span><br>
+                                <span class="text-gray-500">در صورت فعال‌کردن این گزینه، فیلدهایی که هنوز در تنظیمات ذخیره نشده‌اند با محتوای نمونه این هدر تکمیل می‌شوند. مقادیر موجود، حتی اگر عمداً خالی باشند، تغییر نخواهند کرد.</span>
+                            </span>
+                        </label>
+                    </template>
+                </div>
                 <div class="flex items-center gap-2">
                     <template x-if="headerPreview?.is_granted">
                         <div class="flex flex-wrap items-center gap-2">
@@ -1011,9 +1031,10 @@ window.canvasMarketplacePage = function () {
                                 <option value="top_header">اعمال فقط روی منوی بالا</option>
                                 <option value="mobile_bottom_bar">اعمال فقط روی منوی پایین موبایل</option>
                             </select>
-                            <button type="button" @click="applyHeaderPreview()"
-                                    class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition">
-                                اعمال روی هدر پایه
+                            <button type="button" @click="applyHeaderPreview()" :disabled="headerApplyBusy"
+                                    class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition">
+                                <span x-show="!headerApplyBusy">اعمال روی هدر پایه</span>
+                                <span x-show="headerApplyBusy">در حال اعمال...</span>
                             </button>
                         </div>
                     </template>

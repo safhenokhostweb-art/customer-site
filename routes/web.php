@@ -522,6 +522,8 @@ Route::middleware('install.check')->group(function () {
                 Route::post('/apply-template', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'applyTemplate'])->name('apply-template');
                 Route::post('/apply-header-style', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'applyHeaderStyle'])->name('apply-header-style');
                 Route::post('/header-style-defaults', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'headerStyleDefaults'])->name('header-style-defaults');
+                Route::post('/region-style-defaults', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'regionStyleDefaults'])->name('region-style-defaults');
+                Route::post('/apply-region-style', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'applyRegionStyle'])->name('apply-region-style');
                 Route::post('/changes-seen', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'markChangesSeen'])->name('changes-seen');
                 // Editor style-to-asset: save live-editor header style as grantable preset
                 Route::post('/save-as-asset', [\App\Http\Controllers\Admin\CanvasMarketplaceController::class, 'saveHeaderAsAsset'])->name('save-as-asset');
