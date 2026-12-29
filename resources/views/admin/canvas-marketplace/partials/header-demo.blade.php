@@ -111,7 +111,9 @@
         position: fixed;
         inset-inline-end: 18px;
         bottom: 18px;
-        z-index: 2147483000;
+        z-index: 9990;
+        max-width: calc(100vw - 24px);
+        text-align: center;
         pointer-events: none;
         background: rgba(15, 23, 42, .82);
         color: #fff;
